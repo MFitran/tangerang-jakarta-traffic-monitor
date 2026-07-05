@@ -49,8 +49,60 @@
 
                 <div class="box terminal-panel">
                     <div class="terminal-header">
-                        <h3>Node Telemetry Stream</h3>
-                        <span id="last-update-tag">Syncing Ledger...</span>
+                        <div class="terminal-title-row">
+                            <h3>Node Telemetry Stream</h3>
+                            <span id="last-update-tag">Syncing Ledger...</span>
+                        </div>
+                        
+                        <!-- Dashboard Stats -->
+                        <div class="telemetry-stats" id="telemetry-stats">
+                            <div class="stat-item">
+                                <span class="stat-val" id="stat-total">-</span>
+                                <span class="stat-label">Total Nodes</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-val status-macet" id="stat-macet">-</span>
+                                <span class="stat-label">Macet</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-val status-padat" id="stat-padat">-</span>
+                                <span class="stat-label">Padat</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-val status-speed" id="stat-speed">-</span>
+                                <span class="stat-label">Avg Speed</span>
+                            </div>
+                        </div>
+
+                        <!-- Search Box -->
+                        <div class="controls-row">
+                            <input type="text" id="node-search" placeholder="Search node by name or ID..." autocomplete="off">
+                        </div>
+
+                        <!-- Filters -->
+                        <div class="filters-row">
+                            <div class="filter-group-wrapper">
+                                <span class="filter-group-label">Status:</span>
+                                <div class="filter-group" id="status-filters">
+                                    <button class="filter-btn active" data-status="all">All</button>
+                                    <button class="filter-btn" data-status="lancar">Lancar</button>
+                                    <button class="filter-btn" data-status="padat">Padat</button>
+                                    <button class="filter-btn" data-status="macet">Macet</button>
+                                </div>
+                            </div>
+                            <div class="filter-group-wrapper">
+                                <span class="filter-group-label">BFS Layer:</span>
+                                <div class="filter-group" id="layer-filters">
+                                    <button class="filter-btn active" data-layer="all">All</button>
+                                    <button class="filter-btn" data-layer="baseline">Base</button>
+                                    <button class="filter-btn" data-layer="l0">L0</button>
+                                    <button class="filter-btn" data-layer="l1">L1</button>
+                                    <button class="filter-btn" data-layer="l2">L2</button>
+                                    <button class="filter-btn" data-layer="l3">L3</button>
+                                    <button class="filter-btn" data-layer="l4">L4</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div id="traffic-nodes-container">
                         <div class="loading-state">Querying secure cloud matrix...</div>

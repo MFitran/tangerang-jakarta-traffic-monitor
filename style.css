@@ -183,7 +183,7 @@ section#traffic-analysis {
     background: #000;
     display: flex;
     flex-direction: column;
-    max-height: 600px;
+    max-height: 700px;
     overflow: hidden;
     padding: 0;
 }
@@ -195,11 +195,23 @@ section#traffic-analysis {
     z-index: 2;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    gap: 12px;
     border-bottom: 1px solid #121212;
-    padding: 16px 24px 12px;
+    padding: 16px 20px 16px;
     background: #000;
+}
+
+.terminal-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+.terminal-title-row h3 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #FFF;
 }
 
 #last-update-tag {
@@ -209,41 +221,291 @@ section#traffic-analysis {
     letter-spacing: 0.08em;
 }
 
+/* --- TELEMETRY STATS GRID --- */
+.telemetry-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    width: 100%;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid #121212;
+    border-radius: 10px;
+    padding: 8px;
+}
+
+.stat-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    border-right: 1px solid #121212;
+}
+
+.stat-item:last-child {
+    border-right: none;
+}
+
+.stat-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: #FFF;
+}
+
+.stat-val.status-macet { color: #D93025; }
+.stat-val.status-padat { color: #F9AB00; }
+.stat-val.status-speed { color: #3b82f6; }
+
+.stat-label {
+    font-size: 9px;
+    color: #6f7380;
+    text-transform: uppercase;
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+/* --- SEARCH & CONTROLS --- */
+.controls-row {
+    width: 100%;
+}
+
+#node-search {
+    width: 100%;
+    background: #080808;
+    border: 1px solid #222;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #FFF;
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    transition: all 0.2s ease;
+}
+
+#node-search:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+/* --- FILTERS --- */
+.filters-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}
+
+.filter-group-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.filter-group-label {
+    font-size: 11px;
+    color: #6f7380;
+    font-weight: 600;
+    width: 65px;
+    flex-shrink: 0;
+}
+
+.filter-group {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    flex: 1;
+}
+
+.filter-group::-webkit-scrollbar {
+    display: none;
+}
+
+.filter-btn {
+    background: #080808;
+    border: 1px solid #1a1a1a;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #8f93a1;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.filter-btn:hover {
+    border-color: #333;
+    color: #FFF;
+}
+
+.filter-btn.active {
+    background: #FFF;
+    border-color: #FFF;
+    color: #000;
+}
+
+/* --- TELEMETRY CONTAINER & CARDS --- */
 #traffic-nodes-container {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
     overflow-y: auto;
     flex: 1;
-    padding: 0 18px 18px;
+    padding: 0 16px 16px;
 }
 
 #traffic-nodes-container::-webkit-scrollbar {
-    width: 8px;
+    width: 6px;
 }
 
 #traffic-nodes-container::-webkit-scrollbar-track {
-    background: rgba(255,255,255,0.04);
-    border-radius: 999px;
+    background: rgba(255,255,255,0.02);
 }
 
 #traffic-nodes-container::-webkit-scrollbar-thumb {
-    background: rgba(255,255,255,0.14);
-    border-radius: 999px;
-    border: 2px solid transparent;
-    background-clip: padding-box;
+    background: rgba(255,255,255,0.1);
+    border-radius: 3px;
 }
 
 .loading-state {
     color: #6f7380;
     text-align: center;
-    font-size: 15px;
-    padding: 20px 0;
+    font-size: 14px;
+    padding: 30px 0;
+}
+
+/* Node Card Styling */
+.node-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 8px;
+    padding: 10px 14px;
+    height: 72px;
+    min-height: 72px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    box-sizing: border-box;
+}
+
+.node-card:hover {
+    transform: translateX(4px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.node-card-active-indicator {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    transition: background-color 0.2s ease;
+}
+
+.node-card-left {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+}
+
+.node-card-title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    width: 100%;
+}
+
+.node-card-id-badge {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    padding: 1px 4px;
+    font-size: 9px;
+    font-weight: 700;
+    color: #8f93a1;
+    margin-top: 1px;
+    flex-shrink: 0;
+}
+
+.node-card-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #E0E0E0;
+    line-height: 1.25;
+    word-break: break-word;
+    white-space: normal;
+    flex: 1;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.node-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    color: #6f7380;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.node-card-meta strong {
+    color: #FFF;
+}
+
+.node-card-layer-tag {
+    font-size: 8.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+
+.node-card-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    flex-shrink: 0;
+    text-align: right;
+    height: 100%;
+}
+
+.node-card-status-badge {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.node-card-pct {
+    font-size: 11px;
+    color: #555;
+}
+
+/* Card Selection Glow Animations */
+.node-card.active {
+    background: rgba(255, 255, 255, 0.04) !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.05);
 }
 
 .map-panel {
     padding: 0;
-    height: 600px;
+    height: 700px;
     overflow: hidden;
     position: relative;
     border-color: #121212;
@@ -252,7 +514,7 @@ section#traffic-analysis {
 #traffic-map {
     width: 100%;
     height: 100%;
-    min-height: 600px;
+    min-height: 700px;
     background: #000;
 }
 

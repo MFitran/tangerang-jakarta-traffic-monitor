@@ -17,7 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const map = L.map('traffic-map', {
         zoomControl: false,
         attributionControl: false
-    }).setView([-6.1950, 106.7200], 12); 
+    }).setView([-6.1850, 106.8000], 12); 
 
     L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
         maxZoom: 19
@@ -25,12 +25,174 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const trafficVectorGroup = L.layerGroup().addTo(map);
 
+    // Node BFS layer categorizations and styles
+    function getNodeLayer(id) {
+        if (id >= 1 && id <= 7) return { key: 'baseline', name: 'Baseline', color: '#3b82f6' };
+        if (id === 8) return { key: 'l0', name: 'Layer 0 (Root)', color: '#ef4444' };
+        if (id >= 9 && id <= 14) return { key: 'l1', name: 'Layer 1', color: '#f59e0b' };
+        if (id >= 15 && id <= 22) return { key: 'l2', name: 'Layer 2', color: '#8b5cf6' };
+        if (id >= 23 && id <= 33) return { key: 'l3', name: 'Layer 3', color: '#ec4899' };
+        if (id >= 34 && id <= 50) return { key: 'l4', name: 'Layer 4', color: '#10b981' };
+        return { key: 'unknown', name: 'Unknown', color: '#64748b' };
+    }
+
+    // Interactive state parameters
+    let allRecords = [];
+    let currentSearch = "";
+    let activeStatusFilter = "all";
+    let activeLayerFilter = "all";
+    let isFirstLoad = true;
+    const markerMap = new Map();
+
+    // Update global dashboard summary statistics
+    function updateStats(records) {
+        const total = records.length;
+        let macet = 0;
+        let padat = 0;
+        let speedSum = 0;
+        let speedCount = 0;
+
+        records.forEach(r => {
+            const log = r.jakarta_traffic_logs;
+            const statusMap = {
+                1: "Lancar Jaya",
+                2: "Padat Merayap",
+                3: "Macet Total"
+            };
+            const status = statusMap[log?.status] ?? 'Lancar Jaya';
+            if (status === 'Macet Total') macet++;
+            else if (status === 'Padat Merayap') padat++;
+
+            if (log && typeof log.current_speed === 'number') {
+                speedSum += log.current_speed;
+                speedCount++;
+            }
+        });
+
+        const avgSpeed = speedCount > 0 ? Math.round(speedSum / speedCount) : 0;
+
+        document.getElementById('stat-total').innerText = total;
+        document.getElementById('stat-macet').innerText = macet;
+        document.getElementById('stat-padat').innerText = padat;
+        document.getElementById('stat-speed').innerText = `${avgSpeed} km/h`;
+    }
+
+    // Filter list and render sidebar cards
+    function filterAndRenderList() {
+        const container = document.getElementById('traffic-nodes-container');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const filtered = allRecords.filter(r => {
+            // Search query filter (Node Name or ID)
+            const matchesSearch = r.road_name.toLowerCase().includes(currentSearch) || String(r.id).includes(currentSearch);
+            if (!matchesSearch) return false;
+
+            // Status filter
+            const log = r.jakarta_traffic_logs;
+            const statusMap = {
+                1: "Lancar Jaya",
+                2: "Padat Merayap",
+                3: "Macet Total"
+            };
+            const statusStr = statusMap[log?.status] ?? 'Lancar Jaya';
+            let statusKey = 'lancar';
+            if (statusStr === 'Macet Total') statusKey = 'macet';
+            else if (statusStr === 'Padat Merayap') statusKey = 'padat';
+
+            if (activeStatusFilter !== 'all' && statusKey !== activeStatusFilter) return false;
+
+            // Layer filter
+            const layerInfo = getNodeLayer(r.id);
+            if (activeLayerFilter !== 'all' && layerInfo.key !== activeLayerFilter) return false;
+
+            return true;
+        });
+
+        if (filtered.length === 0) {
+            container.innerHTML = '<div class="loading-state">No matching nodes found.</div>';
+            return;
+        }
+
+        filtered.forEach(node => {
+            const log = node.jakarta_traffic_logs;
+            const current_speed = log?.current_speed ?? 0;
+            const congestion_percentage = log?.congestion_percentage ?? 0;
+            
+            const statusMap = {
+                1: "Lancar Jaya",
+                2: "Padat Merayap",
+                3: "Macet Total"
+            };
+            const status = statusMap[log?.status] ?? 'Lancar Jaya';
+
+            let hexCode = '#00C851'; // Green
+            let alphaBg = 'rgba(0, 200, 81, 0.03)';
+            
+            if (status === 'Macet Total') {
+                hexCode = '#D93025'; // Red
+                alphaBg = 'rgba(217, 48, 37, 0.08)';
+            } else if (status === 'Padat Merayap') {
+                hexCode = '#F9AB00'; // Amber
+                alphaBg = 'rgba(249, 171, 0, 0.06)';
+            }
+
+            const layerInfo = getNodeLayer(node.id);
+
+            const card = document.createElement('div');
+            card.className = 'node-card';
+            card.id = `node-card-${node.id}`;
+            card.style.background = alphaBg;
+            card.style.border = `1px solid ${hexCode}20`;
+
+            card.innerHTML = `
+                <div class="node-card-active-indicator" style="background-color: ${hexCode}"></div>
+                <div class="node-card-left">
+                    <div class="node-card-title-row">
+                        <span class="node-card-id-badge">#${node.id}</span>
+                        <span class="node-card-name" title="${node.road_name}">${node.road_name}</span>
+                    </div>
+                    <div class="node-card-meta">
+                        <span>Speed: <strong>${current_speed} km/h</strong></span>
+                        <span>•</span>
+                        <span class="node-card-layer-tag" style="background: ${layerInfo.color}15; color: ${layerInfo.color}; border: 1px solid ${layerInfo.color}25;">
+                            ${layerInfo.name}
+                        </span>
+                    </div>
+                </div>
+                <div class="node-card-right">
+                    <span class="node-card-status-badge" style="color: ${hexCode}">${status}</span>
+                    <span class="node-card-pct">Index: ${congestion_percentage}%</span>
+                </div>
+            `;
+
+            // Clicking a card zooms map to marker and triggers its popup
+            card.addEventListener('click', () => {
+                document.querySelectorAll('.node-card').forEach(c => c.classList.remove('active'));
+                card.classList.add('active');
+
+                if (node.coordinate && Array.isArray(node.coordinate) && node.coordinate.length === 2) {
+                    map.flyTo(node.coordinate, 15, { animate: true, duration: 1.0 });
+                    
+                    const markerObj = markerMap.get(node.id);
+                    if (markerObj) {
+                        setTimeout(() => {
+                            markerObj.marker.openPopup();
+                        }, 400);
+                    }
+                }
+            });
+
+            container.appendChild(card);
+        });
+    }
+
     async function fetchAndRenderTraffic() {
         try {
             const client = window.getSupabaseClient();
             if (!client) throw new Error("Supabase authenticated initialization matrix failed.");
 
-            // 1. Fetch all coordinate records
+            // 1. Fetch coordinate records
             const { data: coords, error: coordsError } = await client
                 .from('jakarta_traffic_coords')
                 .select('id, road_name, coordinate, recent_log_id');
@@ -40,22 +202,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const panel = document.getElementById('traffic-nodes-container');
-
             if (!coords || coords.length === 0) {
-                panel.innerHTML = '<div class="loading-state">Zero dataset entries extracted.</div>';
+                const panel = document.getElementById('traffic-nodes-container');
+                if (panel) panel.innerHTML = '<div class="loading-state">Zero dataset entries extracted.</div>';
                 trafficVectorGroup.clearLayers();
+                polylineGroup.clearLayers();
                 return;
             }
 
-            // 2. Extract recent_log_ids (filtering out any nulls/undefined values)
+            // 2. Fetch logs matching coordinate recent_log_ids
             const recentLogIds = coords
                 .map(c => c.recent_log_id)
                 .filter(id => id !== null && id !== undefined);
 
             let logs = [];
             if (recentLogIds.length > 0) {
-                // 3. Fetch only the 10 recent logs matching these IDs
                 const { data: logsData, error: logsError } = await client
                     .from('jakarta_traffic_logs')
                     .select('id, road_id, current_speed, free_flow_speed, congestion_percentage, status, fetched_at')
@@ -68,13 +229,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 logs = logsData || [];
             }
 
-            // Index logs by their primary key ID
             const logsMap = new Map(logs.map(l => [String(l.id), l]));
 
-            // Map and join logs with coordinates
-            const records = coords.map(coord => {
+            // 3. Assemble and sort records numerically by node ID
+            allRecords = coords.map(coord => {
                 const log = coord.recent_log_id ? logsMap.get(String(coord.recent_log_id)) : null;
-
                 return {
                     id: coord.id,
                     road_name: coord.road_name,
@@ -83,25 +242,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
             });
 
-            panel.innerHTML = '';
+            allRecords.sort((x, y) => x.id - y.id);
+
             trafficVectorGroup.clearLayers();
+            markerMap.clear();
 
-            if (!records || records.length === 0) {
-                panel.innerHTML = '<div class="loading-state">Zero dataset entries extracted.</div>';
-                return;
-            }
-
-            // Sort sequentially (01 to 10) for UI side-panel alignment
-            records.sort((x, y) => x.road_name.localeCompare(y.road_name));
-            
             let latestFetchedAt = null;
 
-            // 🚀 LOOP ENTRIES TO GENERATE LANDMARK TELEMETRY BUBBLES
-            records.forEach(coordNode => {
+            // 4. Render map elements (markers, bubbles)
+            allRecords.forEach(coordNode => {
                 const log = coordNode.jakarta_traffic_logs;
-
                 const current_speed = log?.current_speed ?? 0;
-                const free_flow_speed = log?.free_flow_speed ?? 0;
                 const congestion_percentage = log?.congestion_percentage ?? 0;
                 
                 const statusMap = {
@@ -119,54 +270,28 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
 
-                let hexCode = '#00C851'; // Lancar Jaya (Green)
-                let alphaBg = 'rgba(0, 200, 81, 0.04)';
-                
+                let hexCode = '#00C851'; // Green
                 if (status === 'Macet Total') {
-                    hexCode = '#D93025'; // Macet Total (Red)
-                    alphaBg = 'rgba(217, 48, 37, 0.1)';
+                    hexCode = '#D93025'; // Red
                 } else if (status === 'Padat Merayap') {
-                    hexCode = '#F9AB00'; // Padat Merayap (Amber)
-                    alphaBg = 'rgba(249, 171, 0, 0.08)';
+                    hexCode = '#F9AB00'; // Amber
                 }
 
-                // 📊 Generate Left Terminal Panel Card
-                const element = document.createElement('div');
-                element.style.cssText = `
-                    background: ${alphaBg}; border: 1px solid ${hexCode}25;
-                    border-left: 4px solid ${hexCode}; padding: 14px 18px;
-                    border-radius: 8px; display: flex; justify-content: space-between; align-items: center;
-                `;
-                element.innerHTML = `
-                    <div>
-                        <h4 style="font-size: 14px; font-weight: 600; color: #E0E0E0;">${coordNode.road_name}</h4>
-                        <p style="font-size: 12px; color: #777; margin-top: 3px;">Velocity: <strong style="color: #FFF;">${current_speed} km/h</strong></p>
-                    </div>
-                    <div style="text-align: right;">
-                        <span style="font-size: 12px; font-weight: 700; color: ${hexCode}; text-transform: uppercase;">${status}</span>
-                        <p style="font-size: 11px; color: #555; margin-top: 3px;">Index: ${congestion_percentage}%</p>
-                    </div>
-                `;
-                panel.appendChild(element);
-
-                // 🗺️ Render Telemetry Bubble from Point Coordinates
                 if (coordNode.coordinate && Array.isArray(coordNode.coordinate) && coordNode.coordinate.length === 2) {
                     const targetPoint = coordNode.coordinate;
-                    
-                    // Configurable coverage area size in meters (e.g., 500m reach)
                     const operationalRadius = 500; 
 
-                    // Outer Reachable Area Buffer
+                    // Outer reachable radius bubble
                     const areaBubble = L.circle(targetPoint, {
                         radius: operationalRadius,
                         color: hexCode,
                         fillColor: hexCode,
-                        fillOpacity: 0.12,
-                        weight: 1.5,
-                        dashArray: '4, 6'
+                        fillOpacity: 0.1,
+                        weight: 1.2,
+                        dashArray: '3, 5'
                     });
 
-                    // Core Internal Center Anchor Dot
+                    // Core center anchor dot
                     const centerDot = L.circleMarker(targetPoint, {
                         radius: 5,
                         fillColor: '#FFFFFF', 
@@ -175,25 +300,67 @@ document.addEventListener('DOMContentLoaded', () => {
                         fillOpacity: 1
                     });
 
+                    const layerInfo = getNodeLayer(coordNode.id);
+
                     const popupContent = `
-                        <div style="font-size: 12px; color: #FFF; font-family: 'Inter', sans-serif;">
-                            <strong style="display: block; font-size: 13px; margin-bottom: 4px;">${coordNode.road_name}</strong>
-                            Status: <span style="font-weight: bold; color: ${hexCode};">${status}</span><br>
-                            Speed: <strong>${current_speed} km/h</strong>
+                        <div style="font-family:'Inter',sans-serif; padding:2px;">
+                            <strong style="color:${layerInfo.color}; font-size:12px;">Node #${coordNode.id} (${layerInfo.name})</strong><br>
+                            <strong style="font-size:13px; display:block; margin:4px 0 2px 0; color:#FFF;">${coordNode.road_name}</strong>
+                            <div style="margin-top:4px; font-size:11px; color:#A0A0A0;">
+                                Status: <strong style="color: ${hexCode}">${status}</strong><br>
+                                Current Speed: <strong style="color:#FFF;">${current_speed} km/h</strong><br>
+                                Congestion: <strong style="color:#FFF;">${congestion_percentage}%</strong>
+                            </div>
                         </div>
                     `;
 
                     areaBubble.bindPopup(popupContent);
                     centerDot.bindPopup(popupContent);
 
-                    // Hover interactions
-                    areaBubble.on('mouseover', function () { this.setStyle({ fillOpacity: 0.25, weight: 2.5 }); });
-                    areaBubble.on('mouseout', function () { this.setStyle({ fillOpacity: 0.12, weight: 1.5 }); });
+                    // Mouse hover interactions
+                    areaBubble.on('mouseover', function () { this.setStyle({ fillOpacity: 0.2, weight: 2 }); });
+                    areaBubble.on('mouseout', function () { this.setStyle({ fillOpacity: 0.1, weight: 1.2 }); });
+
+                    // Clicking marker triggers sidebar highlight and scroll sync
+                    const handleMarkerClick = () => {
+                        map.flyTo(targetPoint, 15, { animate: true, duration: 1.0 });
+                        
+                        const card = document.getElementById(`node-card-${coordNode.id}`);
+                        if (card) {
+                            document.querySelectorAll('.node-card').forEach(c => c.classList.remove('active'));
+                            card.classList.add('active');
+                            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }
+                    };
+
+                    areaBubble.on('click', handleMarkerClick);
+                    centerDot.on('click', handleMarkerClick);
 
                     trafficVectorGroup.addLayer(areaBubble);
                     trafficVectorGroup.addLayer(centerDot);
+
+                    markerMap.set(coordNode.id, { marker: centerDot, bubble: areaBubble });
                 }
             });
+
+            // Adjust map view bounding dynamically on initial load
+            if (isFirstLoad && allRecords.length > 0) {
+                const validCoords = allRecords
+                    .filter(r => r.coordinate && Array.isArray(r.coordinate) && r.coordinate.length === 2)
+                    .map(r => r.coordinate);
+                if (validCoords.length > 0) {
+                    map.fitBounds(L.latLngBounds(validCoords), { padding: [40, 40] });
+                    isFirstLoad = false;
+                }
+            }
+
+
+
+            // Update stats
+            updateStats(allRecords);
+
+            // Render list
+            filterAndRenderList();
 
             const clock = latestFetchedAt ? latestFetchedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'N/A';
             document.getElementById('last-update-tag').innerText = `UPDATED AT ${clock} WIB`;
@@ -203,10 +370,39 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Initial load
+    // Set up search and filter event listeners
+    const searchInput = document.getElementById('node-search');
+    if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+            currentSearch = e.target.value.toLowerCase().trim();
+            filterAndRenderList();
+        });
+    }
+
+    const statusBtns = document.querySelectorAll('#status-filters .filter-btn');
+    statusBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            statusBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            activeStatusFilter = btn.getAttribute('data-status');
+            filterAndRenderList();
+        });
+    });
+
+    const layerBtns = document.querySelectorAll('#layer-filters .filter-btn');
+    layerBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            layerBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            activeLayerFilter = btn.getAttribute('data-layer');
+            filterAndRenderList();
+        });
+    });
+
+    // Initial load execution
     fetchAndRenderTraffic();
 
-    // Subscribe to realtime changes once
+    // Subscribe to Supabase Postgres Realtime Updates
     const client = window.getSupabaseClient();
     if (client) {
         client
