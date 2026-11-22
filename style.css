@@ -509,13 +509,84 @@ section#traffic-analysis {
     overflow: hidden;
     position: relative;
     border-color: #121212;
+    background: #060608;
 }
 
 #traffic-map {
     width: 100%;
     height: 100%;
     min-height: 700px;
-    background: #000;
+    background: #060608;
+}
+
+/* Custom Sleek Dark Leaflet Popup & Tooltip */
+.leaflet-popup-content-wrapper, .leaflet-popup-tip {
+    background: rgba(10, 13, 20, 0.95) !important;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    color: #e2e8f0 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+}
+
+.leaflet-popup-content {
+    font-family: 'Inter', sans-serif !important;
+    margin: 12px 14px !important;
+    line-height: 1.4 !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+    color: #94a3b8 !important;
+    padding: 6px !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+    color: #FFFFFF !important;
+}
+
+.custom-node-tooltip {
+    background: rgba(10, 13, 20, 0.92) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    color: #f1f5f9 !important;
+    font-family: 'Inter', sans-serif !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    padding: 4px 8px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;
+}
+
+.custom-node-tooltip::before {
+    border-top-color: rgba(10, 13, 20, 0.92) !important;
+}
+
+.leaflet-control-layers {
+    background: rgba(10, 13, 20, 0.92) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    color: #e2e8f0 !important;
+    border-radius: 8px !important;
+    font-family: 'Inter', sans-serif !important;
+    font-size: 11px !important;
+    padding: 6px 12px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+}
+
+.leaflet-control-layers label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0;
+    cursor: pointer;
+    color: #cbd5e1;
+}
+
+.leaflet-control-layers-toggle {
+    filter: invert(0.9);
 }
 
 .footer-sections {

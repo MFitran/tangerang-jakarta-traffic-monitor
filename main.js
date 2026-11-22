@@ -10,21 +10,9 @@ window.getSupabaseClient = function() {
     }
     window.supabaseClient = window.supabase.createClient(window.envConfig.SUPABASE_URL, window.envConfig.SUPABASE_KEY);
     return window.supabaseClient;
-}
+};
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Initialize Map Canvas centered over the core highway corridor
-    const map = L.map('traffic-map', {
-        zoomControl: false,
-        attributionControl: false
-    }).setView([-6.1850, 106.8000], 12); 
-
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        maxZoom: 19
-    }).addTo(map);
-
-    const trafficVectorGroup = L.layerGroup().addTo(map);
-
     // Node BFS layer categorizations and styles
     function getNodeLayer(id) {
         if (id >= 1 && id <= 7) return { key: 'baseline', name: 'Baseline', color: '#3b82f6' };
@@ -36,6 +24,21 @@ document.addEventListener('DOMContentLoaded', () => {
         return { key: 'unknown', name: 'Unknown', color: '#64748b' };
     }
 
+    // --- LEAFLET MAP INITIALIZATION (ESRI World Dark Gray Canvas) ---
+    const map = L.map('traffic-map', {
+        zoomControl: true,
+        attributionControl: false
+    }).setView([-6.1850, 106.8000], 12);
+
+    // Single 3rd-Party Free Basemap: Esri World Dark Gray Canvas
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 16,
+        attribution: 'Tiles &copy; Esri'
+    }).addTo(map);
+
+    // Marker vector group (Single unified color, NO connecting lines)
+    const trafficVectorGroup = L.layerGroup().addTo(map);
+
     // Interactive state parameters
     let allRecords = [];
     let currentSearch = "";
@@ -43,6 +46,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeLayerFilter = "all";
     let isFirstLoad = true;
     const markerMap = new Map();
+
+    // Ensure map adapts to container size
+    setTimeout(() => { map.invalidateSize(); }, 300);
+    window.addEventListener('resize', () => { map.invalidateSize(); });
 
     // Update global dashboard summary statistics
     function updateStats(records) {
@@ -71,10 +78,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const avgSpeed = speedCount > 0 ? Math.round(speedSum / speedCount) : 0;
 
-        document.getElementById('stat-total').innerText = total;
-        document.getElementById('stat-macet').innerText = macet;
-        document.getElementById('stat-padat').innerText = padat;
-        document.getElementById('stat-speed').innerText = `${avgSpeed} km/h`;
+        const statTotal = document.getElementById('stat-total');
+        const statMacet = document.getElementById('stat-macet');
+        const statPadat = document.getElementById('stat-padat');
+        const statSpeed = document.getElementById('stat-speed');
+
+        if (statTotal) statTotal.innerText = total;
+        if (statMacet) statMacet.innerText = macet;
+        if (statPadat) statPadat.innerText = padat;
+        if (statSpeed) statSpeed.innerText = `${avgSpeed} km/h`;
     }
 
     // Filter list and render sidebar cards
@@ -172,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.classList.add('active');
 
                 if (node.coordinate && Array.isArray(node.coordinate) && node.coordinate.length === 2) {
-                    map.flyTo(node.coordinate, 15, { animate: true, duration: 1.0 });
+                    map.flyTo(node.coordinate, 15, { animate: true, duration: 0.8 });
                     
                     const markerObj = markerMap.get(node.id);
                     if (markerObj) {
@@ -187,10 +199,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Fetch and render traffic data pipeline
     async function fetchAndRenderTraffic() {
         try {
             const client = window.getSupabaseClient();
-            if (!client) throw new Error("Supabase authenticated initialization matrix failed.");
+            if (!client) throw new Error("Supabase initialization failed.");
 
             // 1. Fetch coordinate records
             const { data: coords, error: coordsError } = await client
@@ -206,7 +219,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 const panel = document.getElementById('traffic-nodes-container');
                 if (panel) panel.innerHTML = '<div class="loading-state">Zero dataset entries extracted.</div>';
                 trafficVectorGroup.clearLayers();
-                polylineGroup.clearLayers();
                 return;
             }
 
@@ -249,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let latestFetchedAt = null;
 
-            // 4. Render map elements (markers, bubbles)
+            // 4. Render map elements: markers and reachability bubbles (NO connecting lines)
             allRecords.forEach(coordNode => {
                 const log = coordNode.jakarta_traffic_logs;
                 const current_speed = log?.current_speed ?? 0;
@@ -281,7 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const targetPoint = coordNode.coordinate;
                     const operationalRadius = 500; 
 
-                    // Outer reachable radius bubble
+                    // Reachability bubble (500m radius) - colored by traffic condition
                     const areaBubble = L.circle(targetPoint, {
                         radius: operationalRadius,
                         color: hexCode,
@@ -291,25 +303,32 @@ document.addEventListener('DOMContentLoaded', () => {
                         dashArray: '3, 5'
                     });
 
-                    // Core center anchor dot
+                    const layerInfo = getNodeLayer(coordNode.id);
+
+                    // Core center anchor dot - colored directly by traffic status (Lancar = Green, Padat = Amber, Macet = Red)
                     const centerDot = L.circleMarker(targetPoint, {
-                        radius: 5,
-                        fillColor: '#FFFFFF', 
-                        color: hexCode,
-                        weight: 2,
+                        radius: 6,
+                        fillColor: hexCode,
+                        color: '#FFFFFF',
+                        weight: 1.5,
                         fillOpacity: 1
                     });
 
-                    const layerInfo = getNodeLayer(coordNode.id);
+                    // Quick hover tooltip
+                    centerDot.bindTooltip(`#${coordNode.id} ${coordNode.road_name}`, {
+                        direction: 'top',
+                        offset: [0, -8],
+                        className: 'custom-node-tooltip'
+                    });
 
                     const popupContent = `
                         <div style="font-family:'Inter',sans-serif; padding:2px;">
-                            <strong style="color:${layerInfo.color}; font-size:12px;">Node #${coordNode.id} (${layerInfo.name})</strong><br>
-                            <strong style="font-size:13px; display:block; margin:4px 0 2px 0; color:#FFF;">${coordNode.road_name}</strong>
-                            <div style="margin-top:4px; font-size:11px; color:#A0A0A0;">
-                                Status: <strong style="color: ${hexCode}">${status}</strong><br>
-                                Current Speed: <strong style="color:#FFF;">${current_speed} km/h</strong><br>
-                                Congestion: <strong style="color:#FFF;">${congestion_percentage}%</strong>
+                            <strong style="color:${layerInfo.color}; font-size:11px; text-transform:uppercase; letter-spacing:0.05em;">Node #${coordNode.id} • ${layerInfo.name}</strong><br>
+                            <strong style="font-size:13px; display:block; margin:4px 0 6px 0; color:#FFF; line-height:1.3;">${coordNode.road_name}</strong>
+                            <div style="font-size:11px; color:#A0AEC0; border-top:1px solid rgba(255,255,255,0.1); padding-top:6px; display:flex; flex-direction:column; gap:3px;">
+                                <div>Status: <strong style="color: ${hexCode};">${status}</strong></div>
+                                <div>Speed: <strong style="color:#FFF;">${current_speed} km/h</strong></div>
+                                <div>Congestion Index: <strong style="color:#FFF;">${congestion_percentage}%</strong></div>
                             </div>
                         </div>
                     `;
@@ -317,13 +336,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     areaBubble.bindPopup(popupContent);
                     centerDot.bindPopup(popupContent);
 
-                    // Mouse hover interactions
-                    areaBubble.on('mouseover', function () { this.setStyle({ fillOpacity: 0.2, weight: 2 }); });
+                    // Mouse hover visual feedback
+                    areaBubble.on('mouseover', function () { this.setStyle({ fillOpacity: 0.22, weight: 2 }); });
                     areaBubble.on('mouseout', function () { this.setStyle({ fillOpacity: 0.1, weight: 1.2 }); });
 
                     // Clicking marker triggers sidebar highlight and scroll sync
                     const handleMarkerClick = () => {
-                        map.flyTo(targetPoint, 15, { animate: true, duration: 1.0 });
+                        map.flyTo(targetPoint, 15, { animate: true, duration: 0.8 });
                         
                         const card = document.getElementById(`node-card-${coordNode.id}`);
                         if (card) {
@@ -343,7 +362,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            // Adjust map view bounding dynamically on initial load
+            // 5. Adjust map view bounding dynamically on initial load
             if (isFirstLoad && allRecords.length > 0) {
                 const validCoords = allRecords
                     .filter(r => r.coordinate && Array.isArray(r.coordinate) && r.coordinate.length === 2)
@@ -354,16 +373,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
-
-
-            // Update stats
+            // Update stats & sidebar
             updateStats(allRecords);
-
-            // Render list
             filterAndRenderList();
 
             const clock = latestFetchedAt ? latestFetchedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'N/A';
-            document.getElementById('last-update-tag').innerText = `UPDATED AT ${clock} WIB`;
+            const updateTag = document.getElementById('last-update-tag');
+            if (updateTag) updateTag.innerText = `UPDATED AT ${clock} WIB`;
 
         } catch (problem) {
             console.error("Pipeline render execution error: ", problem);
@@ -409,17 +425,11 @@ document.addEventListener('DOMContentLoaded', () => {
             .channel('jakarta_traffic_realtime_channel')
             .on('postgres_changes', 
                 { event: '*', schema: 'public', table: 'jakarta_traffic_coords' }, 
-                payload => {
-                    console.log('Coordinates change received!', payload);
-                    fetchAndRenderTraffic();
-                }
+                () => { fetchAndRenderTraffic(); }
             )
             .on('postgres_changes', 
                 { event: '*', schema: 'public', table: 'jakarta_traffic_logs' }, 
-                payload => {
-                    console.log('Traffic logs change received!', payload);
-                    fetchAndRenderTraffic();
-                }
+                () => { fetchAndRenderTraffic(); }
             )
             .subscribe();
     }
@@ -445,8 +455,8 @@ document.addEventListener('DOMContentLoaded', () => {
         table_data: "TableData"
     };
 
-    let activeCategory = "speed"; // default
-    let activeGranularity = "month"; // default
+    let activeCategory = "speed";
+    let activeGranularity = "month";
 
     const vizElement = document.getElementById("tableauViz");
     const subTabsContainer = document.getElementById("sub-tabs-container");
@@ -465,8 +475,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         const newSrc = `${VIZ_BASE_URL}${viewSlug}`;
-        
-        // Only update if the URL actually changed to prevent redundant reloads
         if (vizElement.getAttribute("src") !== newSrc) {
             vizElement.setAttribute("src", newSrc);
             console.log("Updating Tableau visualization source to:", newSrc);
@@ -475,14 +483,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     categoryButtons.forEach(btn => {
         btn.addEventListener("click", () => {
-            // Remove active class from all buttons
             categoryButtons.forEach(b => b.classList.remove("active"));
-            
-            // Add active class to clicked button
             btn.classList.add("active");
             activeCategory = btn.getAttribute("data-category");
 
-            // Show or hide sub-tabs based on category selection
             if (activeCategory === "speed" || activeCategory === "congestion") {
                 subTabsContainer.classList.remove("hidden");
             } else {
@@ -495,15 +499,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     subTabButtons.forEach(btn => {
         btn.addEventListener("click", () => {
-            // Remove active class from all sub-buttons
             subTabButtons.forEach(b => b.classList.remove("active"));
-            
-            // Add active class to clicked button
             btn.classList.add("active");
             activeGranularity = btn.getAttribute("data-granularity");
-
             updateTableauViz();
         });
     });
 });
-
