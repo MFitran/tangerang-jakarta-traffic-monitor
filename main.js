@@ -434,53 +434,653 @@ document.addEventListener('DOMContentLoaded', () => {
             .subscribe();
     }
 
-    // --- TABLEAU INTERACTIVE TABS INTEGRATION ---
-    const VIZ_BASE_URL = "https://public.tableau.com/views/JakartaTrafficAnalytics/";
-    const VIZ_MAP = {
-        speed: {
-            all: "Avg_CurrentSpeedAllTime",
-            date: "Avg_CurrentSpeedperDate",
-            day: "Avg_CurrentSpeedperDay",
-            hour: "Avg_CurrentSpeedperHour",
-            month: "Avg_CurrentSpeedperMonth"
-        },
-        congestion: {
-            all: "Avg_CongestionAllTime",
-            date: "Avg_CongestionperDate",
-            day: "Avg_CongestionperDay",
-            hour: "Avg_CongestionperHour",
-            month: "Avg_CongestionperMonth"
-        },
-        contributors: "CongestionContributors",
-        table_data: "TableData"
-    };
+    // --- PLOTLY ANALYTICS CHARTS INTEGRATION ---
+    const PAD2 = n => String(n).padStart(2, '0');
+    const DAYS = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
+    const DAY_LABELS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+    const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
+    // Cohesive 50-color chromatic palette mapped consistently across all graphs
+    const COLOR_PALETTE = [
+        '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
+        '#10b981', '#06b6d4', '#0ea5e9', '#3b82f6', '#6366f1',
+        '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e',
+        '#dc2626', '#ea580c', '#d97706', '#ca8a04', '#65a30d',
+        '#059669', '#0891b2', '#0284c7', '#2563eb', '#4f46e5',
+        '#7c3aed', '#9333ea', '#c026d3', '#db2777', '#e11d48',
+        '#b91c1c', '#c2410c', '#b45309', '#a16207', '#4d7c0f',
+        '#047857', '#0e7490', '#0369a1', '#1d4ed8', '#4338ca',
+        '#6d28d9', '#7e22ce', '#a21caf', '#be185d', '#be123c',
+        '#991b1b', '#9a3412', '#92400e', '#854d0e', '#3f6212'
+    ];
+
+    function getRoadColor(roadId, alpha = 1) {
+        const hex = COLOR_PALETTE[(Math.max(0, roadId - 1)) % COLOR_PALETTE.length];
+        if (alpha >= 1) return hex;
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    let aggregatesCache = null;
     let activeCategory = "speed";
-    let activeGranularity = "month";
+    let activeGranularity = "day";
+    let selectedRoadId = 0; // 0 = All Roads
 
-    const vizElement = document.getElementById("tableauViz");
+    const chartDiv = document.getElementById("plotly-chart");
+    const summaryTableWrapper = document.getElementById("summary-table-wrapper");
+    const chartLoading = document.getElementById("chart-loading");
     const subTabsContainer = document.getElementById("sub-tabs-container");
+    const roadSelect = document.getElementById("road-select");
+    const roadSelectorRow = document.querySelector(".road-selector-row");
 
     const categoryButtons = document.querySelectorAll(".category-tabs .tab-btn");
     const subTabButtons = document.querySelectorAll(".sub-tabs .sub-tab-btn");
 
-    function updateTableauViz() {
-        if (!vizElement) return;
-        
-        let viewSlug = "";
-        if (activeCategory === "speed" || activeCategory === "congestion") {
-            viewSlug = VIZ_MAP[activeCategory][activeGranularity];
-        } else {
-            viewSlug = VIZ_MAP[activeCategory];
-        }
-        
-        const newSrc = `${VIZ_BASE_URL}${viewSlug}`;
-        if (vizElement.getAttribute("src") !== newSrc) {
-            vizElement.setAttribute("src", newSrc);
-            console.log("Updating Tableau visualization source to:", newSrc);
+    // --- Fetch aggregates from Supabase view ---
+    async function fetchTrafficAggregates() {
+        try {
+            const client = window.getSupabaseClient();
+            if (!client) throw new Error("Supabase not ready");
+
+            const { data, error } = await client
+                .from('traffic_aggregates')
+                .select('*');
+
+            if (error) throw error;
+            aggregatesCache = data || [];
+
+            // Populate road selector
+            populateRoadSelector(aggregatesCache);
+            return aggregatesCache;
+        } catch (err) {
+            console.error("Error fetching traffic_aggregates:", err.message, err.details, err);
+            if (chartLoading) {
+                chartLoading.textContent = `Failed to load analytics: ${err.message || 'Unauthorized (401)'}`;
+                chartLoading.classList.remove("hidden");
+            }
+            return [];
         }
     }
 
+    function populateRoadSelector(data) {
+        if (!roadSelect) return;
+        roadSelect.innerHTML = '';
+
+        const allRoadsOpt = document.createElement('option');
+        allRoadsOpt.value = '0';
+        allRoadsOpt.textContent = 'All Roads (Average)';
+        roadSelect.appendChild(allRoadsOpt);
+
+        data
+            .filter(r => r.road_id !== 0)
+            .sort((a, b) => a.road_id - b.road_id)
+            .forEach(r => {
+                const opt = document.createElement('option');
+                opt.value = String(r.road_id);
+                opt.textContent = `#${r.road_id} - ${r.road_name}`;
+                roadSelect.appendChild(opt);
+            });
+
+        roadSelect.value = String(selectedRoadId);
+    }
+
+    // --- Extract data series by granularity ---
+    function extractSeries(roadData, granularity, metric) {
+        const labels = [];
+        const values = [];
+
+        if (!roadData) return { labels, values };
+
+        switch (granularity) {
+            case 'quarter_hour':
+                for (let h = 0; h < 24; h++) {
+                    for (const m of [0, 15, 30, 45]) {
+                        const tag = `${PAD2(h)}_${PAD2(m)}`;
+                        labels.push(`${PAD2(h)}:${PAD2(m)}`);
+                        values.push(roadData[`avg_${metric}_${tag}_per_day`] ?? null);
+                    }
+                }
+                break;
+            case 'hour':
+                for (let h = 0; h < 24; h++) {
+                    const tag = PAD2(h);
+                    labels.push(`${tag}:00`);
+                    values.push(roadData[`avg_${metric}_${tag}_per_day_hourly`] ?? null);
+                }
+                break;
+            case 'day':
+                DAYS.forEach((d, i) => {
+                    labels.push(DAY_LABELS[i]);
+                    values.push(roadData[`avg_${metric}_${d}_per_week`] ?? null);
+                });
+                break;
+            case 'date':
+                for (let d = 1; d <= 31; d++) {
+                    labels.push(String(d));
+                    values.push(roadData[`avg_${metric}_${d}_per_month`] ?? null);
+                }
+                break;
+            case 'month':
+                MONTHS.forEach((m, i) => {
+                    labels.push(MONTH_LABELS[i]);
+                    values.push(roadData[`avg_${metric}_${m}_per_year`] ?? null);
+                });
+                break;
+        }
+        return { labels, values };
+    }
+
+    // --- Plotly dark theme layout ---
+    function basePlotlyLayout(title, xTitle, yTitle, hovermode = 'x unified') {
+        return {
+            title: {
+                text: title,
+                font: { family: 'Inter, sans-serif', size: 14.5, color: '#E0E0E0' },
+                x: 0.02,
+                xanchor: 'left',
+                y: 0.98,
+                yanchor: 'top',
+                pad: { b: 12 }
+            },
+            paper_bgcolor: '#000000',
+            plot_bgcolor: '#000000',
+            font: { family: 'Inter, sans-serif', size: 11, color: '#8f93a1' },
+            xaxis: {
+                title: { text: xTitle, font: { size: 12, color: '#6f7380' } },
+                gridcolor: '#1a1a1a',
+                linecolor: '#1a1a1a',
+                tickfont: { size: 10, color: '#6f7380' },
+                tickangle: -45
+            },
+            yaxis: {
+                title: { text: yTitle, font: { size: 12, color: '#6f7380' } },
+                gridcolor: '#1a1a1a',
+                linecolor: '#1a1a1a',
+                tickfont: { size: 10, color: '#6f7380' },
+                zeroline: false
+            },
+            margin: { l: 65, r: 30, t: 95, b: 70 },
+            showlegend: true,
+            legend: {
+                font: { size: 11, color: '#8f93a1' },
+                bgcolor: 'rgba(0,0,0,0)',
+                orientation: 'h',
+                x: 0.5,
+                xanchor: 'center',
+                y: 1.05,
+                yanchor: 'bottom'
+            },
+            hovermode: hovermode,
+            hoverlabel: {
+                bgcolor: 'rgba(10,13,20,0.95)',
+                bordercolor: 'rgba(255,255,255,0.15)',
+                font: { family: 'Inter, sans-serif', size: 12, color: '#E0E0E0' }
+            },
+            autosize: true
+        };
+    }
+
+    const PLOTLY_CONFIG = {
+        responsive: true,
+        displaylogo: false,
+        modeBarButtonsToRemove: ['lasso2d', 'select2d']
+    };
+
+    // --- Granularity label mapping ---
+    function granularityLabel(g) {
+        const map = {
+            quarter_hour: 'per 15-Minute Interval',
+            hour: 'Hourly',
+            day: 'per Day of Week',
+            date: 'per Day of Month',
+            month: 'Monthly'
+        };
+        return map[g] || g;
+    }
+
+    function xAxisLabel(g) {
+        const map = {
+            quarter_hour: 'Time of Day (15-min)',
+            hour: 'Hour of Day',
+            day: 'Day of Week',
+            date: 'Day of Month',
+            month: 'Month'
+        };
+        return map[g] || '';
+    }
+
+    // --- Render chart based on current state ---
+    function renderChart() {
+        if (!aggregatesCache || aggregatesCache.length === 0) return;
+
+        const roadData = aggregatesCache.find(r => r.road_id === selectedRoadId);
+        if (!roadData && selectedRoadId !== 0) return;
+
+        if (chartLoading) chartLoading.classList.add("hidden");
+
+        const roadLabel = selectedRoadId === 0
+            ? 'All Roads'
+            : `#${roadData.road_id} ${roadData.road_name}`;
+
+        if (activeCategory === 'table_data') {
+            if (chartDiv) chartDiv.style.display = 'none';
+            if (summaryTableWrapper) summaryTableWrapper.style.display = 'block';
+            renderDataSummary();
+        } else {
+            if (summaryTableWrapper) summaryTableWrapper.style.display = 'none';
+            if (chartDiv) chartDiv.style.display = 'block';
+
+            if (activeCategory === 'speed') {
+                renderSpeedChart(roadData, roadLabel);
+            } else if (activeCategory === 'congestion') {
+                renderCongestionChart(roadData, roadLabel);
+            } else if (activeCategory === 'contributors') {
+                renderContributorsChart();
+            }
+
+            // Ensure Plotly resizes accurately when transitioning back from display: none
+            setTimeout(() => {
+                if (chartDiv && window.Plotly) {
+                    Plotly.Plots.resize(chartDiv);
+                }
+            }, 60);
+        }
+    }
+
+    function renderSpeedChart(roadData, roadLabel) {
+        const isAllRoads = selectedRoadId === 0;
+        const allRoadsData = aggregatesCache.find(r => r.road_id === 0);
+        const traces = [];
+
+        if (isAllRoads) {
+            // 1. Draw each individual road using its unique chromatic palette color
+            const individualRoads = aggregatesCache.filter(r => r.road_id !== 0);
+            individualRoads.forEach(road => {
+                const s = extractSeries(road, activeGranularity, 'current_speed');
+                const roadColor = getRoadColor(road.road_id, 0.45);
+                traces.push({
+                    x: s.labels,
+                    y: s.values,
+                    name: `#${road.road_id} ${road.road_name}`,
+                    type: 'scatter',
+                    mode: 'lines',
+                    line: { color: roadColor, width: 1.3 },
+                    hovertemplate: '<b>%{data.name}</b><br>%{x}: %{y:.1f} km/h<extra></extra>',
+                    showlegend: false
+                });
+            });
+
+            // 2. Prominently highlighted combined "All Roads" average lines
+            if (allRoadsData) {
+                const allCurrent = extractSeries(allRoadsData, activeGranularity, 'current_speed');
+                const allFreeFlow = extractSeries(allRoadsData, activeGranularity, 'free_flow_speed');
+
+                traces.push({
+                    x: allCurrent.labels,
+                    y: allCurrent.values,
+                    name: 'All Roads — Current Speed (Avg)',
+                    type: 'scatter',
+                    mode: 'lines+markers',
+                    line: { color: '#ffffff', width: 3.8 },
+                    marker: { size: 6, color: '#ef4444', line: { color: '#ffffff', width: 1.5 } },
+                    hovertemplate: '<b>All Roads (Current Avg)</b><br>%{x}: <b>%{y:.1f} km/h</b><extra></extra>',
+                    showlegend: true
+                });
+
+                traces.push({
+                    x: allFreeFlow.labels,
+                    y: allFreeFlow.values,
+                    name: 'All Roads — Free Flow (Avg)',
+                    type: 'scatter',
+                    mode: 'lines',
+                    line: { color: '#38bdf8', width: 2.5, dash: 'dash' },
+                    hovertemplate: '<b>All Roads (Free Flow Avg)</b><br>%{x}: <b>%{y:.1f} km/h</b><extra></extra>',
+                    showlegend: true
+                });
+            }
+
+            const title = `Average Speed ${granularityLabel(activeGranularity)} — All Roads with Combined Average`;
+            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Speed (km/h)', 'closest');
+            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
+        } else {
+            // Single road selected: road's signature palette color
+            const freeFlow = extractSeries(roadData, activeGranularity, 'free_flow_speed');
+            const current = extractSeries(roadData, activeGranularity, 'current_speed');
+            const roadColor = getRoadColor(roadData.road_id, 1);
+
+            traces.push({
+                x: current.labels,
+                y: current.values,
+                name: `Current Speed (#${roadData.road_id})`,
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: roadColor, width: 3 },
+                marker: { size: 6, color: roadColor, line: { color: '#ffffff', width: 1 } }
+            });
+
+            traces.push({
+                x: freeFlow.labels,
+                y: freeFlow.values,
+                name: 'Free Flow Speed',
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: '#38bdf8', width: 2.2, dash: 'dash' }
+            });
+
+            if (allRoadsData) {
+                const allCurrent = extractSeries(allRoadsData, activeGranularity, 'current_speed');
+                traces.push({
+                    x: allCurrent.labels,
+                    y: allCurrent.values,
+                    name: 'All Roads Benchmark',
+                    type: 'scatter',
+                    mode: 'lines',
+                    line: { color: 'rgba(255, 255, 255, 0.4)', width: 1.5, dash: 'dot' }
+                });
+            }
+
+            const title = `Average Speed ${granularityLabel(activeGranularity)} — ${roadLabel}`;
+            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Speed (km/h)', 'x unified');
+            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
+        }
+    }
+
+    function renderCongestionChart(roadData, roadLabel) {
+        const isAllRoads = selectedRoadId === 0;
+        const allRoadsData = aggregatesCache.find(r => r.road_id === 0);
+        const traces = [];
+
+        if (isAllRoads) {
+            // 1. Draw each individual road using its unique chromatic palette color
+            const individualRoads = aggregatesCache.filter(r => r.road_id !== 0);
+            individualRoads.forEach(road => {
+                const s = extractSeries(road, activeGranularity, 'congestion');
+                const roadColor = getRoadColor(road.road_id, 0.45);
+                traces.push({
+                    x: s.labels,
+                    y: s.values,
+                    name: `#${road.road_id} ${road.road_name}`,
+                    type: 'scatter',
+                    mode: 'lines',
+                    line: { color: roadColor, width: 1.3 },
+                    hovertemplate: '<b>%{data.name}</b><br>%{x}: %{y:.1f}%<extra></extra>',
+                    showlegend: false
+                });
+            });
+
+            // 2. Highlighted combined "All Roads" average congestion line
+            if (allRoadsData) {
+                const allCongestion = extractSeries(allRoadsData, activeGranularity, 'congestion');
+                traces.push({
+                    x: allCongestion.labels,
+                    y: allCongestion.values,
+                    name: 'All Roads — Average Congestion',
+                    type: 'scatter',
+                    mode: 'lines+markers',
+                    line: { color: '#facc15', width: 3.8 },
+                    marker: { size: 6, color: '#f59e0b', line: { color: '#ffffff', width: 1.5 } },
+                    hovertemplate: '<b>All Roads (Average)</b><br>%{x}: <b>%{y:.1f}%</b><extra></extra>',
+                    showlegend: true
+                });
+            }
+
+            const title = `Average Congestion ${granularityLabel(activeGranularity)} — All Roads with Combined Average`;
+            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Congestion (%)', 'closest');
+            layout.yaxis.range = [0, 100];
+            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
+        } else {
+            // Single road selected: colored by road's signature palette color
+            const roadCongestion = extractSeries(roadData, activeGranularity, 'congestion');
+            const roadColor = getRoadColor(roadData.road_id, 0.85);
+
+            traces.push({
+                x: roadCongestion.labels,
+                y: roadCongestion.values,
+                name: `Congestion % (#${roadData.road_id})`,
+                type: 'bar',
+                marker: {
+                    color: roadColor,
+                    line: { color: getRoadColor(roadData.road_id, 1), width: 1.2 }
+                }
+            });
+
+            if (allRoadsData) {
+                const allCongestion = extractSeries(allRoadsData, activeGranularity, 'congestion');
+                traces.push({
+                    x: allCongestion.labels,
+                    y: allCongestion.values,
+                    name: 'All Roads Benchmark',
+                    type: 'scatter',
+                    mode: 'lines',
+                    line: { color: 'rgba(255, 255, 255, 0.65)', width: 2, dash: 'dot' }
+                });
+            }
+
+            const title = `Average Congestion ${granularityLabel(activeGranularity)} — ${roadLabel}`;
+            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Congestion (%)', 'x unified');
+            layout.yaxis.range = [0, 100];
+            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
+        }
+    }
+
+    // Dataset overview metadata cache
+    let datasetMetadata = {
+        totalRows: null,
+        startDate: null,
+        endDate: null,
+        totalDays: null,
+        isFetched: false
+    };
+
+    async function fetchDatasetMetadata() {
+        if (datasetMetadata.isFetched) return;
+        try {
+            const client = window.getSupabaseClient();
+            if (!client) return;
+
+            // Fetch earliest, latest timestamps, and total count in parallel
+            const [earliestRes, latestRes, countRes] = await Promise.all([
+                client.from('jakarta_traffic_logs')
+                    .select('fetched_at')
+                    .order('fetched_at', { ascending: true })
+                    .limit(1),
+                client.from('jakarta_traffic_logs')
+                    .select('fetched_at')
+                    .order('fetched_at', { ascending: false })
+                    .limit(1),
+                client.from('jakarta_traffic_logs')
+                    .select('id', { count: 'exact', head: true })
+            ]);
+
+            const startStr = earliestRes.data?.[0]?.fetched_at;
+            const endStr = latestRes.data?.[0]?.fetched_at;
+            if (startStr) datasetMetadata.startDate = new Date(startStr);
+            if (endStr) datasetMetadata.endDate = new Date(endStr);
+            if (countRes && typeof countRes.count === 'number') {
+                datasetMetadata.totalRows = countRes.count;
+            }
+            if (datasetMetadata.startDate && datasetMetadata.endDate) {
+                const diffTime = Math.abs(datasetMetadata.endDate - datasetMetadata.startDate);
+                datasetMetadata.totalDays = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+            }
+            datasetMetadata.isFetched = true;
+
+            // If user is currently looking at Data Summary, refresh the view
+            if (activeCategory === 'table_data') {
+                renderDataSummary();
+            }
+        } catch (e) {
+            console.warn("Dataset metadata fetch warning:", e);
+        }
+    }
+
+    function renderContributorsChart() {
+        if (!aggregatesCache) return;
+
+        const roads = aggregatesCache
+            .filter(r => r.road_id !== 0)
+            .map(r => ({
+                id: r.road_id,
+                name: r.road_name,
+                congestion: r.avg_congestion_overall ?? 0
+            }))
+            .sort((a, b) => b.congestion - a.congestion);
+
+        const traces = [{
+            labels: roads.map(r => `#${r.id} ${r.name}`),
+            values: roads.map(r => r.congestion),
+            type: 'pie',
+            hole: 0.4,
+            sort: false, // Maintain descending rank order
+            textinfo: 'percent',
+            textposition: 'inside',
+            insidetextorientation: 'radial',
+            marker: {
+                colors: roads.map(r => getRoadColor(r.id, 1)),
+                line: { color: '#000000', width: 1.5 }
+            },
+            hovertemplate: '<b>%{label}</b><br>Average Congestion: <b>%{value:.1f}%</b><br>Corridor Contribution Share: <b>%{percent}</b><extra></extra>'
+        }];
+
+        const layout = {
+            title: {
+                text: 'Congestion Contribution Share by Road Node',
+                font: { family: 'Inter, sans-serif', size: 14.5, color: '#E0E0E0' },
+                x: 0.02,
+                xanchor: 'left',
+                y: 0.98,
+                yanchor: 'top',
+                pad: { b: 12 }
+            },
+            paper_bgcolor: '#000000',
+            plot_bgcolor: '#000000',
+            font: { family: 'Inter, sans-serif', size: 11, color: '#8f93a1' },
+            margin: { l: 30, r: 30, t: 85, b: 40 },
+            showlegend: true,
+            legend: {
+                font: { size: 10, color: '#8f93a1' },
+                bgcolor: 'rgba(0,0,0,0)',
+                orientation: 'v',
+                x: 1.02,
+                y: 0.5,
+                yanchor: 'middle'
+            },
+            hoverlabel: {
+                bgcolor: 'rgba(10,13,20,0.95)',
+                bordercolor: 'rgba(255,255,255,0.15)',
+                font: { family: 'Inter, sans-serif', size: 12, color: '#E0E0E0' }
+            },
+            autosize: true
+        };
+
+        Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
+    }
+
+    function renderDataSummary() {
+        if (!aggregatesCache || !summaryTableWrapper) return;
+
+        const allRoadsRow = aggregatesCache.find(r => r.road_id === 0);
+        const roadRows = aggregatesCache
+            .filter(r => r.road_id !== 0)
+            .sort((a, b) => a.road_id - b.road_id);
+
+        const formatDate = (d) => {
+            if (!d || isNaN(d.getTime())) return 'N/A';
+            return d.toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            });
+        };
+
+        const totalRowsFormatted = datasetMetadata.totalRows != null
+            ? datasetMetadata.totalRows.toLocaleString('en-US')
+            : '487,000+';
+
+        const dateRangeStr = datasetMetadata.startDate && datasetMetadata.endDate
+            ? `${formatDate(datasetMetadata.startDate)} — ${formatDate(datasetMetadata.endDate)}`
+            : 'Continuous telemetry history';
+
+        const spanDuration = datasetMetadata.totalDays
+            ? `${datasetMetadata.totalDays} Days (${(datasetMetadata.totalDays / 30.4).toFixed(1)} Months)`
+            : 'Continuous Logging';
+
+        let html = '';
+
+        // 1. Overview metadata grid
+        html += '<div class="dataset-meta-grid">';
+        
+        html += '<div class="dataset-meta-card">';
+        html += '<span class="dataset-meta-label">Total Logged Records</span>';
+        html += `<span class="dataset-meta-val">${totalRowsFormatted}</span>`;
+        html += '<span class="dataset-meta-sub">Continuous telemetry rows in Supabase</span>';
+        html += '</div>';
+
+        html += '<div class="dataset-meta-card">';
+        html += '<span class="dataset-meta-label">Observation Period</span>';
+        html += `<span class="dataset-meta-val">${dateRangeStr}</span>`;
+        html += `<span class="dataset-meta-sub">${spanDuration}</span>`;
+        html += '</div>';
+
+        html += '<div class="dataset-meta-card">';
+        html += '<span class="dataset-meta-label">Monitored Segments</span>';
+        html += `<span class="dataset-meta-val">${roadRows.length} Road Nodes</span>`;
+        html += '<span class="dataset-meta-sub">Tangerang — Tomang Corridor</span>';
+        html += '</div>';
+
+        html += '<div class="dataset-meta-card">';
+        html += '<span class="dataset-meta-label">Corridor Speed Average</span>';
+        const avgSpeed = allRoadsRow?.avg_current_speed_overall != null
+            ? `${allRoadsRow.avg_current_speed_overall.toFixed(1)} km/h`
+            : '—';
+        const avgCong = allRoadsRow?.avg_congestion_overall != null
+            ? `${allRoadsRow.avg_congestion_overall.toFixed(1)}%`
+            : '—';
+        html += `<span class="dataset-meta-val">${avgSpeed}</span>`;
+        html += `<span class="dataset-meta-sub">Average Congestion: ${avgCong}</span>`;
+        html += '</div>';
+
+        html += '</div>';
+
+        // 2. Section Header
+        html += '<div class="summary-section-title">Road Node Aggregated Performance Ledger</div>';
+
+        // 3. Table
+        html += '<div id="summary-table-container"><table class="summary-table">';
+        html += '<thead><tr>';
+        html += '<th>ID</th><th>Road Name</th>';
+        html += '<th>Avg Free Flow</th><th>Avg Current Speed</th><th>Avg Congestion</th>';
+        html += '</tr></thead><tbody>';
+
+        if (allRoadsRow) {
+            html += '<tr class="all-roads-row">';
+            html += '<td>All</td>';
+            html += '<td>All Roads (Corridor Average)</td>';
+            html += `<td>${allRoadsRow.avg_free_flow_speed_overall != null ? allRoadsRow.avg_free_flow_speed_overall.toFixed(1) : '—'} km/h</td>`;
+            html += `<td>${allRoadsRow.avg_current_speed_overall != null ? allRoadsRow.avg_current_speed_overall.toFixed(1) : '—'} km/h</td>`;
+            html += `<td>${allRoadsRow.avg_congestion_overall != null ? allRoadsRow.avg_congestion_overall.toFixed(1) : '—'}%</td>`;
+            html += '</tr>';
+        }
+
+        roadRows.forEach(r => {
+            const colorDot = `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background-color:${getRoadColor(r.road_id, 1)}; margin-right:6px; vertical-align:middle;"></span>`;
+            html += '<tr>';
+            html += `<td>${colorDot}#${r.road_id}</td>`;
+            html += `<td>${r.road_name}</td>`;
+            html += `<td>${r.avg_free_flow_speed_overall != null ? r.avg_free_flow_speed_overall.toFixed(1) : '—'} km/h</td>`;
+            html += `<td>${r.avg_current_speed_overall != null ? r.avg_current_speed_overall.toFixed(1) : '—'} km/h</td>`;
+            html += `<td>${r.avg_congestion_overall != null ? r.avg_congestion_overall.toFixed(1) : '—'}%</td>`;
+            html += '</tr>';
+        });
+
+        html += '</tbody></table></div>';
+        summaryTableWrapper.innerHTML = html;
+    }
+
+    // --- Tab event listeners ---
     categoryButtons.forEach(btn => {
         btn.addEventListener("click", () => {
             categoryButtons.forEach(b => b.classList.remove("active"));
@@ -489,11 +1089,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (activeCategory === "speed" || activeCategory === "congestion") {
                 subTabsContainer.classList.remove("hidden");
+                if (roadSelectorRow) roadSelectorRow.style.display = "flex";
             } else {
                 subTabsContainer.classList.add("hidden");
+                if (roadSelectorRow) roadSelectorRow.style.display = "none";
             }
 
-            updateTableauViz();
+            renderChart();
         });
     });
 
@@ -502,7 +1104,19 @@ document.addEventListener('DOMContentLoaded', () => {
             subTabButtons.forEach(b => b.classList.remove("active"));
             btn.classList.add("active");
             activeGranularity = btn.getAttribute("data-granularity");
-            updateTableauViz();
+            renderChart();
         });
+    });
+
+    if (roadSelect) {
+        roadSelect.addEventListener("change", () => {
+            selectedRoadId = parseInt(roadSelect.value, 10);
+            renderChart();
+        });
+    }
+
+    // --- Initial analytics load ---
+    Promise.all([fetchTrafficAggregates(), fetchDatasetMetadata()]).then(() => {
+        renderChart();
     });
 });

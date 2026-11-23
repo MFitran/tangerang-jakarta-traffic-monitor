@@ -775,9 +775,9 @@ footer.contact-footer {
     background: rgba(255, 255, 255, 0.08);
 }
 
-.tableau-container {
+.chart-container {
     width: 100%;
-    min-height: 650px;
+    min-height: 500px;
     border-radius: 12px;
     overflow: hidden;
     background: #000000;
@@ -785,21 +785,178 @@ footer.contact-footer {
     position: relative;
 }
 
-tableau-viz {
+.plotly-chart-wrapper {
     width: 100%;
-    height: 650px;
-    display: block;
+    min-height: 500px;
 }
 
-/* Neutralize default white backgrounds in Tableau iframes, placeholders, and containers */
-.tableauPlaceholder,
-.tableauViz,
-tableau-viz,
-.tableau-container iframe,
-tableau-viz iframe,
-#historical-analytics iframe {
-    background-color: transparent !important;
-    background: none !important;
+.chart-loading-state {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #6f7380;
+    font-size: 14px;
+    font-weight: 600;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+.chart-loading-state.hidden {
+    opacity: 0;
+}
+
+/* Road Selector */
+.road-selector-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.road-selector-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #8f93a1;
+    flex-shrink: 0;
+}
+
+.road-selector {
+    flex: 1;
+    max-width: 420px;
+    background: #080808;
+    border: 1px solid #222;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #FFF;
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%238f93a1' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 32px;
+}
+
+.road-selector:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+.road-selector option {
+    background: #0a0a0a;
+    color: #FFF;
+}
+
+/* Data Summary Table & Metadata */
+.summary-table-wrapper {
+    width: 100%;
+    min-height: 500px;
+    max-height: 700px;
+    overflow-y: auto;
+    overflow-x: auto;
+    padding: 20px;
+    background: #000000;
+}
+
+.dataset-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.dataset-meta-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid #1a1a1a;
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.dataset-meta-card:hover {
+    border-color: #333333;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.dataset-meta-label {
+    font-size: 11px;
+    color: #8f93a1;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.dataset-meta-val {
+    font-size: 17px;
+    font-weight: 700;
+    color: #FFFFFF;
+}
+
+.dataset-meta-sub {
+    font-size: 11px;
+    color: #6f7380;
+}
+
+.summary-section-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #E0E0E0;
+    margin-bottom: 12px;
+    letter-spacing: 0.02em;
+}
+
+#summary-table-container {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-family: 'Inter', sans-serif;
+}
+
+.summary-table th,
+.summary-table td {
+    padding: 8px 12px;
+    border: 1px solid #1a1a1a;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.summary-table th {
+    background: #0a0a0a;
+    color: #8f93a1;
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.summary-table td {
+    color: #E0E0E0;
+}
+
+.summary-table tr:hover td {
+    background: rgba(255,255,255,0.03);
+}
+
+.summary-table tr.all-roads-row td {
+    background: rgba(59, 130, 246, 0.08);
+    font-weight: 700;
+    color: #FFF;
 }
 
 /* --- RESPONSIVE --- */
@@ -811,6 +968,13 @@ tableau-viz iframe,
     .header-content { padding: 0 15px; }
     .nav-title { font-size: 15px; }
     .mobile-title { display: inline; }
-    .tableau-container { min-height: 550px; }
-    tableau-viz { height: 550px; }
+    .chart-container { min-height: 350px; }
+    .plotly-chart-wrapper { min-height: 350px; }
+    .road-selector-row { flex-direction: column; align-items: flex-start; }
+    .road-selector { max-width: 100%; }
+    .dataset-meta-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 550px) {
+    .dataset-meta-grid { grid-template-columns: 1fr; }
 }
