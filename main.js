@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- LEAFLET MAP INITIALIZATION (ESRI World Dark Gray Canvas) ---
     const map = L.map('traffic-map', {
-        zoomControl: true,
+        zoomControl: false,
         attributionControl: false
     }).setView([-6.1850, 106.8000], 12);
 
@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const total = records.length;
         let macet = 0;
         let padat = 0;
+        let lancar = 0;
         let speedSum = 0;
         let speedCount = 0;
 
@@ -69,6 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const status = statusMap[log?.status] ?? 'Lancar Jaya';
             if (status === 'Macet Total') macet++;
             else if (status === 'Padat Merayap') padat++;
+            else lancar++;
 
             if (log && typeof log.current_speed === 'number') {
                 speedSum += log.current_speed;
@@ -81,11 +83,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const statTotal = document.getElementById('stat-total');
         const statMacet = document.getElementById('stat-macet');
         const statPadat = document.getElementById('stat-padat');
+        const statLancar = document.getElementById('stat-lancar');
         const statSpeed = document.getElementById('stat-speed');
 
         if (statTotal) statTotal.innerText = total;
         if (statMacet) statMacet.innerText = macet;
         if (statPadat) statPadat.innerText = padat;
+        if (statLancar) statLancar.innerText = lancar;
         if (statSpeed) statSpeed.innerText = `${avgSpeed} km/h`;
     }
 
@@ -465,7 +469,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let aggregatesCache = null;
-    let activeCategory = "traffic";
     let activeGranularity = "day";
     let selectedRoadId = 0; // 0 = All Roads
 
@@ -476,14 +479,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentTimelineXVals = [];
 
     const chartDiv = document.getElementById("plotly-chart");
-    const summaryTableWrapper = document.getElementById("summary-table-wrapper");
+    const contributorsChartDiv = document.getElementById("contributors-plotly-chart");
     const chartLoading = document.getElementById("chart-loading");
-    const subTabsContainer = document.getElementById("sub-tabs-container");
+    const contributorsLoading = document.getElementById("contributors-chart-loading");
     const roadSelect = document.getElementById("road-select");
-    const roadSelectorRow = document.querySelector(".road-selector-row");
-
-    const categoryButtons = document.querySelectorAll(".category-tabs .tab-btn");
-    const subTabButtons = document.querySelectorAll(".sub-tabs .sub-tab-btn");
+    const granularitySelect = document.getElementById("aggregate-granularity-select");
 
     // --- Fetch aggregates from Supabase view ---
     async function fetchTrafficAggregates() {
@@ -604,38 +604,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Plotly dark theme layout with Dual Axis (Speed on Left, Congestion on Right) ---
-    function basePlotlyDualAxisLayout(title, xTitle) {
+    function basePlotlyDualAxisLayout(xTitle) {
         return {
-            title: {
-                text: title,
-                font: { family: 'Inter, sans-serif', size: 14.5, color: '#E0E0E0' },
-                x: 0.02,
-                xanchor: 'left',
-                y: 0.98,
-                yanchor: 'top',
-                pad: { b: 12 }
-            },
             paper_bgcolor: '#000000',
             plot_bgcolor: '#000000',
-            font: { family: 'Inter, sans-serif', size: 11, color: '#8f93a1' },
+            font: { family: 'Inter, sans-serif', size: 10, color: '#8f93a1' },
             xaxis: {
-                title: { text: xTitle, font: { size: 12, color: '#6f7380' } },
                 gridcolor: 'rgba(255, 255, 255, 0.05)',
                 linecolor: '#222222',
-                tickfont: { size: 10, color: '#94a3b8' },
-                tickangle: -45
+                tickfont: { size: 9, color: '#94a3b8' },
+                tickangle: -20
             },
             yaxis: {
-                title: { text: 'Speed (km/h)', font: { size: 12, color: '#38bdf8', family: 'Inter, sans-serif' } },
+                title: { text: 'Speed (km/h)', font: { size: 10, color: '#38bdf8', family: 'Inter, sans-serif' } },
                 gridcolor: 'rgba(255, 255, 255, 0.06)',
                 linecolor: '#222222',
-                tickfont: { size: 10, color: '#38bdf8', family: 'Inter, sans-serif' },
+                tickfont: { size: 9, color: '#38bdf8', family: 'Inter, sans-serif' },
                 rangemode: 'tozero',
                 zerolinecolor: 'rgba(255, 255, 255, 0.1)'
             },
             yaxis2: {
-                title: { text: 'Congestion (%)', font: { size: 12, color: '#f59e0b', family: 'Inter, sans-serif' } },
-                tickfont: { size: 10, color: '#f59e0b', family: 'Inter, sans-serif' },
+                title: { text: 'Congestion (%)', font: { size: 10, color: '#f59e0b', family: 'Inter, sans-serif' } },
+                tickfont: { size: 9, color: '#f59e0b', family: 'Inter, sans-serif' },
                 showgrid: false,
                 overlaying: 'y',
                 side: 'right',
@@ -643,22 +633,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 zeroline: false,
                 linecolor: '#222222'
             },
-            margin: { l: 65, r: 65, t: 95, b: 70 },
-            showlegend: true,
-            legend: {
-                font: { size: 11, color: '#e2e8f0', family: 'Inter, sans-serif' },
-                bgcolor: 'transparent',
-                orientation: 'h',
-                x: 0.5,
-                xanchor: 'center',
-                y: 1.05,
-                yanchor: 'bottom'
-            },
+            margin: { l: 44, r: 44, t: 8, b: 24 },
+            showlegend: false,
             hovermode: 'x unified',
             hoverlabel: {
                 bgcolor: '#0a0d14',
                 bordercolor: '#334155',
-                font: { family: 'Inter, sans-serif', size: 12, color: '#f1f5f9' }
+                font: { family: 'Inter, sans-serif', size: 11, color: '#f1f5f9' }
             },
             autosize: true
         };
@@ -693,7 +674,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return map[g] || '';
     }
 
-    // --- Render chart based on current state ---
+    // --- Render Aggregate & Contributors charts ---
     function renderChart() {
         if (!aggregatesCache || aggregatesCache.length === 0) return;
 
@@ -706,27 +687,15 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 'All Roads (Corridor Average)'
             : `#${roadData.road_id} ${roadData.road_name}`;
 
-        if (activeCategory === 'table_data') {
-            if (chartDiv) chartDiv.style.display = 'none';
-            if (summaryTableWrapper) summaryTableWrapper.style.display = 'block';
-            renderDataSummary();
-        } else {
-            if (summaryTableWrapper) summaryTableWrapper.style.display = 'none';
-            if (chartDiv) chartDiv.style.display = 'block';
-
-            if (activeCategory === 'traffic' || activeCategory === 'speed' || activeCategory === 'congestion') {
-                renderTrafficDualAxisChart(roadData, roadLabel);
-            } else if (activeCategory === 'contributors') {
-                renderContributorsChart();
-            }
-
-            // Ensure Plotly resizes accurately when transitioning back from display: none
-            setTimeout(() => {
-                if (chartDiv && window.Plotly) {
-                    Plotly.Plots.resize(chartDiv);
-                }
-            }, 60);
+        if (chartDiv) {
+            renderTrafficDualAxisChart(roadData, roadLabel);
         }
+
+        setTimeout(() => {
+            if (chartDiv && window.Plotly) {
+                Plotly.Plots.resize(chartDiv);
+            }
+        }, 60);
     }
 
     function renderTrafficDualAxisChart(roadData, roadLabel) {
@@ -781,8 +750,17 @@ document.addEventListener('DOMContentLoaded', () => {
             hovertemplate: 'Congestion: %{y:.1f}%<extra></extra>'
         });
 
-        const title = `Average Speed & Congestion ${granularityLabel(activeGranularity)} — ${roadLabel}`;
-        const layout = basePlotlyDualAxisLayout(title, xAxisLabel(activeGranularity));
+        const allVals = [
+            ...currentSeries.values,
+            ...freeFlowSeries.values,
+            ...congestionSeries.values
+        ].filter(v => typeof v === 'number' && !isNaN(v));
+        const maxVal = allVals.length > 0 ? Math.max(...allVals) : 100;
+        const yMax = Math.max(10, Math.ceil(maxVal * 1.08));
+
+        const layout = basePlotlyDualAxisLayout(xAxisLabel(activeGranularity));
+        layout.yaxis.range = [0, yMax];
+        layout.yaxis2.range = [0, yMax];
         Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
     }
 
@@ -828,17 +806,15 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             datasetMetadata.isFetched = true;
 
-            // If user is currently looking at Data Summary, refresh the view
-            if (activeCategory === 'table_data') {
-                renderDataSummary();
-            }
+            updateKpiCards();
         } catch (e) {
             console.warn("Dataset metadata fetch warning:", e);
         }
     }
 
     function renderContributorsChart() {
-        if (!aggregatesCache) return;
+        if (!aggregatesCache || !contributorsChartDiv) return;
+        if (contributorsLoading) contributorsLoading.classList.add("hidden");
 
         const roads = aggregatesCache
             .filter(r => r.road_id !== 0)
@@ -853,60 +829,36 @@ document.addEventListener('DOMContentLoaded', () => {
             labels: roads.map(r => `#${r.id} ${r.name}`),
             values: roads.map(r => r.congestion),
             type: 'pie',
-            hole: 0.4,
-            sort: false, // Maintain descending rank order
+            hole: 0.42,
+            sort: false,
             textinfo: 'percent',
             textposition: 'inside',
             insidetextorientation: 'radial',
             marker: {
                 colors: roads.map(r => getRoadColor(r.id, 1)),
-                line: { color: '#000000', width: 1.5 }
+                line: { color: '#000000', width: 1.2 }
             },
             hovertemplate: '<b>%{label}</b><br>Average Congestion: <b>%{value:.1f}%</b><br>Corridor Contribution Share: <b>%{percent}</b><extra></extra>'
         }];
 
         const layout = {
-            title: {
-                text: 'Congestion Contribution Share by Road Node',
-                font: { family: 'Inter, sans-serif', size: 14.5, color: '#E0E0E0' },
-                x: 0.02,
-                xanchor: 'left',
-                y: 0.98,
-                yanchor: 'top',
-                pad: { b: 12 }
-            },
             paper_bgcolor: '#000000',
             plot_bgcolor: '#000000',
-            font: { family: 'Inter, sans-serif', size: 11, color: '#8f93a1' },
-            margin: { l: 30, r: 30, t: 85, b: 40 },
-            showlegend: true,
-            legend: {
-                font: { size: 10, color: '#8f93a1' },
-                bgcolor: 'rgba(0,0,0,0)',
-                orientation: 'v',
-                x: 1.02,
-                y: 0.5,
-                yanchor: 'middle'
-            },
+            font: { family: 'Inter, sans-serif', size: 10, color: '#8f93a1' },
+            margin: { l: 10, r: 10, t: 10, b: 10 },
+            showlegend: false,
             hoverlabel: {
                 bgcolor: 'rgba(10,13,20,0.95)',
                 bordercolor: 'rgba(255,255,255,0.15)',
-                font: { family: 'Inter, sans-serif', size: 12, color: '#E0E0E0' }
+                font: { family: 'Inter, sans-serif', size: 11, color: '#E0E0E0' }
             },
             autosize: true
         };
 
-        Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
+        Plotly.react(contributorsChartDiv, traces, layout, PLOTLY_CONFIG);
     }
 
-    function renderDataSummary() {
-        if (!aggregatesCache || !summaryTableWrapper) return;
-
-        const allRoadsRow = aggregatesCache.find(r => r.road_id === 0);
-        const roadRows = aggregatesCache
-            .filter(r => r.road_id !== 0)
-            .sort((a, b) => a.road_id - b.road_id);
-
+    function updateKpiCards() {
         const formatDate = (d) => {
             if (!d || isNaN(d.getTime())) return 'N/A';
             return d.toLocaleDateString('en-GB', {
@@ -916,117 +868,57 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         };
 
-        const totalRowsFormatted = datasetMetadata.totalRows != null
-            ? datasetMetadata.totalRows.toLocaleString('en-US')
-            : '487,000+';
+        const totalRowsEl = document.getElementById('kpi-total-records');
+        const obsPeriodEl = document.getElementById('kpi-obs-period');
+        const obsSpanEl = document.getElementById('kpi-obs-span');
+        const segmentsEl = document.getElementById('kpi-segments');
+        const corridorAvgEl = document.getElementById('kpi-corridor-avg');
 
-        const dateRangeStr = datasetMetadata.startDate && datasetMetadata.endDate
-            ? `${formatDate(datasetMetadata.startDate)} — ${formatDate(datasetMetadata.endDate)}`
-            : 'Continuous telemetry history';
-
-        const spanDuration = datasetMetadata.totalDays
-            ? `${datasetMetadata.totalDays} Days (${(datasetMetadata.totalDays / 30.4).toFixed(1)} Months)`
-            : 'Continuous Logging';
-
-        let html = '';
-
-        // 1. Overview metadata grid
-        html += '<div class="dataset-meta-grid">';
-        
-        html += '<div class="dataset-meta-card">';
-        html += '<span class="dataset-meta-label">Total Logged Records</span>';
-        html += `<span class="dataset-meta-val">${totalRowsFormatted}</span>`;
-        html += '<span class="dataset-meta-sub">Continuous telemetry rows in Supabase</span>';
-        html += '</div>';
-
-        html += '<div class="dataset-meta-card">';
-        html += '<span class="dataset-meta-label">Observation Period</span>';
-        html += `<span class="dataset-meta-val">${dateRangeStr}</span>`;
-        html += `<span class="dataset-meta-sub">${spanDuration}</span>`;
-        html += '</div>';
-
-        html += '<div class="dataset-meta-card">';
-        html += '<span class="dataset-meta-label">Monitored Segments</span>';
-        html += `<span class="dataset-meta-val">${roadRows.length} Road Nodes</span>`;
-        html += '<span class="dataset-meta-sub">Tangerang — Tomang Corridor</span>';
-        html += '</div>';
-
-        html += '<div class="dataset-meta-card">';
-        html += '<span class="dataset-meta-label">Corridor Speed Average</span>';
-        const avgSpeed = allRoadsRow?.avg_current_speed_overall != null
-            ? `${allRoadsRow.avg_current_speed_overall.toFixed(1)} km/h`
-            : '—';
-        const avgCong = allRoadsRow?.avg_congestion_overall != null
-            ? `${allRoadsRow.avg_congestion_overall.toFixed(1)}%`
-            : '—';
-        html += `<span class="dataset-meta-val">${avgSpeed}</span>`;
-        html += `<span class="dataset-meta-sub">Average Congestion: ${avgCong}</span>`;
-        html += '</div>';
-
-        html += '</div>';
-
-        // 2. Section Header
-        html += '<div class="summary-section-title">Road Node Aggregated Performance Ledger</div>';
-
-        // 3. Table
-        html += '<div id="summary-table-container"><table class="summary-table">';
-        html += '<thead><tr>';
-        html += '<th>ID</th><th>Road Name</th>';
-        html += '<th>Avg Free Flow</th><th>Avg Current Speed</th><th>Avg Congestion</th>';
-        html += '</tr></thead><tbody>';
-
-        if (allRoadsRow) {
-            html += '<tr class="all-roads-row">';
-            html += '<td>All</td>';
-            html += '<td>All Roads (Corridor Average)</td>';
-            html += `<td>${allRoadsRow.avg_free_flow_speed_overall != null ? allRoadsRow.avg_free_flow_speed_overall.toFixed(1) : '—'} km/h</td>`;
-            html += `<td>${allRoadsRow.avg_current_speed_overall != null ? allRoadsRow.avg_current_speed_overall.toFixed(1) : '—'} km/h</td>`;
-            html += `<td>${allRoadsRow.avg_congestion_overall != null ? allRoadsRow.avg_congestion_overall.toFixed(1) : '—'}%</td>`;
-            html += '</tr>';
+        if (totalRowsEl) {
+            totalRowsEl.textContent = datasetMetadata.totalRows != null
+                ? datasetMetadata.totalRows.toLocaleString('en-US')
+                : '487,000+';
         }
 
-        roadRows.forEach(r => {
-            const colorDot = `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background-color:${getRoadColor(r.road_id, 1)}; margin-right:6px; vertical-align:middle;"></span>`;
-            html += '<tr>';
-            html += `<td>${colorDot}#${r.road_id}</td>`;
-            html += `<td>${r.road_name}</td>`;
-            html += `<td>${r.avg_free_flow_speed_overall != null ? r.avg_free_flow_speed_overall.toFixed(1) : '—'} km/h</td>`;
-            html += `<td>${r.avg_current_speed_overall != null ? r.avg_current_speed_overall.toFixed(1) : '—'} km/h</td>`;
-            html += `<td>${r.avg_congestion_overall != null ? r.avg_congestion_overall.toFixed(1) : '—'}%</td>`;
-            html += '</tr>';
-        });
+        if (obsPeriodEl) {
+            obsPeriodEl.textContent = datasetMetadata.startDate && datasetMetadata.endDate
+                ? `${formatDate(datasetMetadata.startDate)} — ${formatDate(datasetMetadata.endDate)}`
+                : 'Continuous history';
+        }
 
-        html += '</tbody></table></div>';
-        summaryTableWrapper.innerHTML = html;
-    }
+        if (obsSpanEl) {
+            obsSpanEl.textContent = datasetMetadata.totalDays
+                ? `${datasetMetadata.totalDays} Days (${(datasetMetadata.totalDays / 30.4).toFixed(1)} Months)`
+                : 'Continuous Logging';
+        }
 
-    // --- Tab event listeners ---
-    categoryButtons.forEach(btn => {
-        btn.addEventListener("click", () => {
-            categoryButtons.forEach(b => b.classList.remove("active"));
-            btn.classList.add("active");
-            activeCategory = btn.getAttribute("data-category");
+        if (aggregatesCache) {
+            const allRoadsRow = aggregatesCache.find(r => r.road_id === 0);
+            const roadRows = aggregatesCache.filter(r => r.road_id !== 0);
 
-            if (activeCategory === "traffic" || activeCategory === "speed" || activeCategory === "congestion") {
-                subTabsContainer.classList.remove("hidden");
-                if (roadSelectorRow) roadSelectorRow.style.display = "flex";
-            } else {
-                subTabsContainer.classList.add("hidden");
-                if (roadSelectorRow) roadSelectorRow.style.display = "none";
+            if (segmentsEl) {
+                segmentsEl.textContent = `${roadRows.length} Road Nodes`;
             }
 
-            renderChart();
-        });
-    });
+            if (corridorAvgEl) {
+                const avgSpeed = allRoadsRow?.avg_current_speed_overall != null
+                    ? `${allRoadsRow.avg_current_speed_overall.toFixed(1)} km/h`
+                    : '—';
+                const avgCong = allRoadsRow?.avg_congestion_overall != null
+                    ? `${allRoadsRow.avg_congestion_overall.toFixed(1)}%`
+                    : '—';
+                corridorAvgEl.textContent = `${avgSpeed} • ${avgCong}`;
+            }
+        }
+    }
 
-    subTabButtons.forEach(btn => {
-        btn.addEventListener("click", () => {
-            subTabButtons.forEach(b => b.classList.remove("active"));
-            btn.classList.add("active");
-            activeGranularity = btn.getAttribute("data-granularity");
+    // --- Aggregate dropdown listeners ---
+    if (granularitySelect) {
+        granularitySelect.addEventListener("change", () => {
+            activeGranularity = granularitySelect.value;
             renderChart();
         });
-    });
+    }
 
     if (roadSelect) {
         roadSelect.addEventListener("change", () => {
@@ -1046,8 +938,8 @@ document.addEventListener('DOMContentLoaded', () => {
         "monthly": "1y"
     };
 
-    const timelineResolutionButtons = document.querySelectorAll("#timeline-resolution-tabs .timeline-sub-tab-btn");
-    const timelineRangeButtons = document.querySelectorAll("#timeline-range-presets .range-preset-btn");
+    const timelineResolutionSelect = document.getElementById("timeline-resolution-select");
+    const timelineRangeSelect = document.getElementById("timeline-range-select");
     const timelineRoadSelect = document.getElementById("timeline-road-select");
     const timelineChartDiv = document.getElementById("timeline-plotly-chart");
     const timelineLoadingEl = document.getElementById("timeline-chart-loading");
@@ -1062,9 +954,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!timelineChartDiv || !window.Plotly) return;
         timelineRange = rangePreset;
 
-        timelineRangeButtons.forEach(b => {
-            b.classList.toggle("active", b.getAttribute("data-range") === rangePreset);
-        });
+        if (timelineRangeSelect) {
+            timelineRangeSelect.value = rangePreset;
+        }
 
         if (rangePreset === "all") {
             Plotly.relayout(timelineChartDiv, {
@@ -1079,7 +971,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const endDate = parseTimelineDate(latestStr);
         const startDate = new Date(endDate.getTime());
 
-        if (rangePreset === "7d") {
+        if (rangePreset === "1d") {
+            startDate.setDate(startDate.getDate() - 1);
+        } else if (rangePreset === "7d") {
             startDate.setDate(startDate.getDate() - 7);
         } else if (rangePreset === "30d") {
             startDate.setDate(startDate.getDate() - 30);
@@ -1175,7 +1069,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const endDate = parseTimelineDate(latestStr);
             const startDate = new Date(endDate.getTime());
 
-            if (timelineRange === "7d") {
+            if (timelineRange === "1d") {
+                startDate.setDate(startDate.getDate() - 1);
+            } else if (timelineRange === "7d") {
                 startDate.setDate(startDate.getDate() - 7);
             } else if (timelineRange === "30d") {
                 startDate.setDate(startDate.getDate() - 30);
@@ -1240,14 +1136,11 @@ document.addEventListener('DOMContentLoaded', () => {
             "monthly": "Monthly Resolution"
         };
 
+        const allTimelineVals = [...speedVals, ...freeFlowVals, ...congestionVals].filter(v => typeof v === 'number' && !isNaN(v));
+        const maxTimelineVal = allTimelineVals.length > 0 ? Math.max(...allTimelineVals) : 100;
+        const timelineYMax = Math.max(10, Math.ceil(maxTimelineVal * 1.08));
+
         const layout = {
-            title: {
-                text: `${roadTitle} — ${resTitleMap[timelineResolution] || "Timeline"}`,
-                font: { color: "#FFFFFF", size: 16, family: "Inter, sans-serif" },
-                x: 0.03,
-                y: 0.96,
-                pad: { b: 12 }
-            },
             paper_bgcolor: "#000000",
             plot_bgcolor: "#000000",
             hovermode: "x unified",
@@ -1255,19 +1148,11 @@ document.addEventListener('DOMContentLoaded', () => {
             hoverlabel: {
                 bgcolor: "#0a0d14",
                 bordercolor: "#334155",
-                font: { color: "#f1f5f9", family: "Inter, sans-serif", size: 12 }
+                font: { color: "#f1f5f9", family: "Inter, sans-serif", size: 11 }
             },
-            legend: {
-                orientation: "h",
-                x: 0.5,
-                y: 1.12,
-                xanchor: "center",
-                font: { color: "#e2e8f0", size: 11, family: "Inter, sans-serif" },
-                bgcolor: "transparent"
-            },
+            showlegend: false,
             xaxis: {
-                title: { text: "Timestamp (WIB / Local Jakarta)", font: { color: "#94a3b8", size: 11 } },
-                tickfont: { color: "#94a3b8", size: 10, family: "Inter, sans-serif" },
+                tickfont: { color: "#94a3b8", size: 9, family: "Inter, sans-serif" },
                 gridcolor: "rgba(255, 255, 255, 0.05)",
                 linecolor: "#222222",
                 zeroline: false,
@@ -1276,26 +1161,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 fixedrange: false // Pan & zoom enabled horizontally
             },
             yaxis: {
-                title: { text: "Speed (km/h)", font: { color: "#38bdf8", size: 12, family: "Inter, sans-serif" } },
-                tickfont: { color: "#38bdf8", size: 10, family: "Inter, sans-serif" },
+                title: { text: "Speed (km/h)", font: { color: "#38bdf8", size: 10, family: "Inter, sans-serif" } },
+                tickfont: { color: "#38bdf8", size: 9, family: "Inter, sans-serif" },
                 gridcolor: "rgba(255, 255, 255, 0.06)",
                 linecolor: "#222222",
-                rangemode: "tozero",
+                range: [0, timelineYMax],
                 zerolinecolor: "rgba(255, 255, 255, 0.1)",
                 fixedrange: true // Keeps speed axis stable while panning across time
             },
             yaxis2: {
-                title: { text: "Congestion (%)", font: { color: "#f59e0b", size: 12, family: "Inter, sans-serif" } },
-                tickfont: { color: "#f59e0b", size: 10, family: "Inter, sans-serif" },
+                title: { text: "Congestion (%)", font: { color: "#f59e0b", size: 10, family: "Inter, sans-serif" } },
+                tickfont: { color: "#f59e0b", size: 9, family: "Inter, sans-serif" },
                 showgrid: false,
                 overlaying: "y",
                 side: "right",
-                range: [0, 100],
+                range: [0, timelineYMax],
                 zeroline: false,
                 linecolor: "#222222",
-                fixedrange: true // Congestion remains fixed between 0% and 100%
+                fixedrange: true
             },
-            margin: { l: 60, r: 60, t: 90, b: 60 }
+            margin: { l: 44, r: 44, t: 8, b: 24 }
         };
 
         const config = {
@@ -1308,50 +1193,40 @@ document.addEventListener('DOMContentLoaded', () => {
 
         Plotly.react(timelineChartDiv, [speedTrace, freeFlowTrace, congestionTrace], layout, config);
 
-        // Highlight active zoom preset button
-        timelineRangeButtons.forEach(b => {
-            b.classList.toggle("active", b.getAttribute("data-range") === timelineRange);
-        });
+        // Sync active zoom preset dropdown
+        if (timelineRangeSelect) {
+            timelineRangeSelect.value = timelineRange;
+        }
 
-        // Listen for manual panning/zooming to update preset button state
+        // Listen for manual panning/zooming to update preset dropdown state
         timelineChartDiv.removeAllListeners?.("plotly_relayout");
         timelineChartDiv.on?.("plotly_relayout", (eventData) => {
             if (eventData["xaxis.autorange"]) {
                 timelineRange = "all";
-                timelineRangeButtons.forEach(b => {
-                    b.classList.toggle("active", b.getAttribute("data-range") === "all");
-                });
-            } else if (eventData["xaxis.range[0]"] || eventData["xaxis.range"]) {
-                // If user panned/zoomed manually away, deselect presets unless matching
-                timelineRangeButtons.forEach(b => b.classList.remove("active"));
+                if (timelineRangeSelect) timelineRangeSelect.value = "all";
             }
         });
     }
 
-    // Attach timeline event listeners
-    timelineResolutionButtons.forEach(btn => {
-        btn.addEventListener("click", () => {
-            timelineResolutionButtons.forEach(b => b.classList.remove("active"));
-            btn.classList.add("active");
-            timelineResolution = btn.getAttribute("data-resolution");
+    // Attach timeline dropdown listeners
+    if (timelineResolutionSelect) {
+        timelineResolutionSelect.addEventListener("change", () => {
+            timelineResolution = timelineResolutionSelect.value;
 
             // Auto-select resolution's designated default zoom preset
             const defaultPreset = DEFAULT_RANGE_PER_RESOLUTION[timelineResolution] || "all";
             timelineRange = defaultPreset;
-            timelineRangeButtons.forEach(b => {
-                b.classList.toggle("active", b.getAttribute("data-range") === timelineRange);
-            });
+            if (timelineRangeSelect) timelineRangeSelect.value = timelineRange;
 
             fetchHistoricalTimeline();
         });
-    });
+    }
 
-    timelineRangeButtons.forEach(btn => {
-        btn.addEventListener("click", () => {
-            const range = btn.getAttribute("data-range");
-            applyTimelineZoom(range);
+    if (timelineRangeSelect) {
+        timelineRangeSelect.addEventListener("change", () => {
+            applyTimelineZoom(timelineRangeSelect.value);
         });
-    });
+    }
 
     if (timelineRoadSelect) {
         timelineRoadSelect.addEventListener("change", () => {
@@ -1360,15 +1235,93 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function resizeAllCharts() {
+        if (!window.Plotly) return;
+        [chartDiv, timelineChartDiv, contributorsChartDiv].forEach(el => {
+            if (el && el.offsetParent !== null) {
+                Plotly.Plots.resize(el);
+            }
+        });
+    }
+
     window.addEventListener("resize", () => {
-        if (timelineChartDiv && window.Plotly) {
-            Plotly.Plots.resize(timelineChartDiv);
+        map.invalidateSize();
+        resizeAllCharts();
+    });
+
+    // --- COLLAPSIBLE PANELS (SIDEBAR & GRAPHS DRAWER) ---
+    const sidebarPanel = document.getElementById("sidebar-panel");
+    const sidebarCollapseBtn = document.getElementById("sidebar-collapse-btn");
+    const toggleSidebarHeaderBtn = document.getElementById("toggle-sidebar-header-btn");
+
+    const graphsDrawer = document.getElementById("graphs-drawer");
+    const graphsCollapseBtn = document.getElementById("graphs-collapse-btn");
+    const toggleGraphsHeaderBtn = document.getElementById("toggle-graphs-header-btn");
+
+    function syncHeaderButtons() {
+        if (toggleSidebarHeaderBtn && sidebarPanel) {
+            toggleSidebarHeaderBtn.classList.toggle("active", !sidebarPanel.classList.contains("collapsed"));
+        }
+        if (toggleGraphsHeaderBtn && graphsDrawer) {
+            toggleGraphsHeaderBtn.classList.toggle("active", !graphsDrawer.classList.contains("collapsed"));
+        }
+    }
+
+    function toggleSidebar() {
+        if (!sidebarPanel) return;
+        sidebarPanel.classList.toggle("collapsed");
+        syncHeaderButtons();
+        setTimeout(() => {
+            map.invalidateSize();
+            resizeAllCharts();
+        }, 320);
+    }
+
+    function toggleGraphsDrawer() {
+        if (!graphsDrawer) return;
+        const isCollapsed = graphsDrawer.classList.toggle("collapsed");
+        if (graphsCollapseBtn) {
+            graphsCollapseBtn.setAttribute("aria-expanded", String(!isCollapsed));
+        }
+        syncHeaderButtons();
+        setTimeout(() => {
+            map.invalidateSize();
+            if (!isCollapsed) {
+                resizeAllCharts();
+            }
+        }, 320);
+    }
+
+    sidebarCollapseBtn?.addEventListener("click", toggleSidebar);
+    toggleSidebarHeaderBtn?.addEventListener("click", toggleSidebar);
+
+    graphsCollapseBtn?.addEventListener("click", toggleGraphsDrawer);
+    graphsCollapseBtn?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggleGraphsDrawer();
         }
     });
+    toggleGraphsHeaderBtn?.addEventListener("click", toggleGraphsDrawer);
+
+    syncHeaderButtons();
+
+    // Observe map stage & graphs body for smooth dynamic resizing
+    const mapStageEl = document.getElementById("map-stage");
+    if (window.ResizeObserver && mapStageEl) {
+        const ro = new ResizeObserver(() => {
+            map.invalidateSize();
+            resizeAllCharts();
+        });
+        ro.observe(mapStageEl);
+        if (graphsDrawer) ro.observe(graphsDrawer);
+    }
 
     // --- Initial analytics load ---
     Promise.all([fetchTrafficAggregates(), fetchDatasetMetadata()]).then(() => {
+        updateKpiCards();
         renderChart();
+        renderContributorsChart();
         fetchHistoricalTimeline();
     });
 });

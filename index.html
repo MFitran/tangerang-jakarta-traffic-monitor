@@ -1,5 +1,3 @@
-<!-- Verification of direct edit access -->
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -15,17 +13,20 @@
 
     <header>
         <div class="header-content">
-            <div class="logo-pic-wrapper"><img src="assets/profile_picture_t.png" alt="Logo" class="logo-pic"></div>
-            <div class="nav-title"> 
+            <div class="header-left">
+                <div class="logo-pic-wrapper"><img src="assets/profile_picture_t.png" alt="Logo" class="logo-pic"></div>
+                <span id="last-update-tag">Syncing Ledger...</span>
+            </div>
+            <div class="nav-title">
                 <span class="rgb-word desktop-title">Tangerang - Tomang Corridor Traffic Analysis</span>
                 <span class="rgb-word mobile-title">Live Commute</span>
             </div>
             <div class="hotkeys-placeholder">
-                <button class="hotkey-circle" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" title="Go to Top" aria-label="Go to Top">
-                    <img src="assets/top_icon.png" alt="Top" width="14" height="14">
+                <button class="hotkey-btn" id="toggle-sidebar-header-btn" title="Toggle Node Telemetry Stream" aria-label="Toggle Node Telemetry Stream">
+                    <span>Nodes</span>
                 </button>
-                <button class="hotkey-circle" onclick="window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'})" title="Go to Bottom" aria-label="Go to Bottom">
-                    <img src="assets/bottom_icon.png" alt="Bottom" width="14" height="14">
+                <button class="hotkey-btn" id="toggle-graphs-header-btn" title="Toggle Analytics Graphs" aria-label="Toggle Analytics Graphs">
+                    <span>Graphs</span>
                 </button>
                 <button class="hotkey-circle" onclick="location.reload()" title="Refresh Data" aria-label="Refresh Data">
                     <img src="assets/refresh_icon.png" alt="Refresh" width="12" height="12">
@@ -34,194 +35,175 @@
         </div>
     </header>
 
-    <main class="container">
-        <section id="traffic-analysis">
-            <div class="box hero-intro">
-                <h2>Real-Time Transit Matrix</h2>
-                <p>Tracking spatial telemetry and severe bottlenecks along the <span class="rgb-word">Jakarta-Tangerang Toll Road (Tol Kebon Jeruk)</span> corridor. Live speed inputs are harvested on an hourly automated schedule from TomTom and synced to a cloud storage ledger.</p>
-            </div>
-
-            <div class="dashboard-grid-2col">
-                
-                <div class="box map-panel">
-                    <div id="traffic-map"></div>
-                </div>
-
-                <div class="box terminal-panel">
+    <div class="app-shell">
+        <!-- Collapsible Left Sidebar: Node Telemetry Stream (Grey Tab) -->
+        <aside class="sidebar-panel" id="sidebar-panel">
+            <div class="sidebar-clip">
+                <div class="sidebar-inner">
                     <div class="terminal-header">
-                        <div class="terminal-title-row">
-                            <h3>Node Telemetry Stream</h3>
-                            <span id="last-update-tag">Syncing Ledger...</span>
-                        </div>
-                        
-                        <!-- Dashboard Stats -->
-                        <div class="telemetry-stats" id="telemetry-stats">
-                            <div class="stat-item">
-                                <span class="stat-val" id="stat-total">-</span>
-                                <span class="stat-label">Total Nodes</span>
-                            </div>
-                            <div class="stat-item">
-                                <span class="stat-val status-macet" id="stat-macet">-</span>
-                                <span class="stat-label">Macet</span>
-                            </div>
-                            <div class="stat-item">
-                                <span class="stat-val status-padat" id="stat-padat">-</span>
-                                <span class="stat-label">Padat</span>
-                            </div>
-                            <div class="stat-item">
-                                <span class="stat-val status-speed" id="stat-speed">-</span>
-                                <span class="stat-label">Avg Speed</span>
-                            </div>
-                        </div>
-
                         <!-- Search Box -->
                         <div class="controls-row">
                             <input type="text" id="node-search" placeholder="Search node by name or ID..." autocomplete="off">
                         </div>
-
-                        <!-- Filters -->
-                        <div class="filters-row">
-                            <div class="filter-group-wrapper">
-                                <span class="filter-group-label">Status:</span>
-                                <div class="filter-group" id="status-filters">
-                                    <button class="filter-btn active" data-status="all">All</button>
-                                    <button class="filter-btn" data-status="lancar">Lancar</button>
-                                    <button class="filter-btn" data-status="padat">Padat</button>
-                                    <button class="filter-btn" data-status="macet">Macet</button>
-                                </div>
-                            </div>
-                            <div class="filter-group-wrapper">
-                                <span class="filter-group-label">BFS Layer:</span>
-                                <div class="filter-group" id="layer-filters">
-                                    <button class="filter-btn active" data-layer="all">All</button>
-                                    <button class="filter-btn" data-layer="baseline">Base</button>
-                                    <button class="filter-btn" data-layer="l0">L0</button>
-                                    <button class="filter-btn" data-layer="l1">L1</button>
-                                    <button class="filter-btn" data-layer="l2">L2</button>
-                                    <button class="filter-btn" data-layer="l3">L3</button>
-                                    <button class="filter-btn" data-layer="l4">L4</button>
-                                </div>
-                            </div>
-                        </div>
                     </div>
+
                     <div id="traffic-nodes-container">
                         <div class="loading-state">Querying secure cloud matrix...</div>
                     </div>
                 </div>
-
-            </div>
-        </section>
-
-        <section id="historical-analytics" class="box analytics-box">
-            <div class="analytics-header">
-                <h2>Analytics & Historical Trends</h2>
-                <p>Interactive telemetry graphs highlighting speed profiles, congestion bottlenecks, and dataset composition.</p>
             </div>
 
-            <!-- Top Level Category Tabs -->
-            <div class="category-tabs">
-                <button class="tab-btn active" data-category="traffic">Speed & Congestion</button>
-                <button class="tab-btn" data-category="contributors">Congestion Contributors</button>
-                <button class="tab-btn" data-category="table_data">Data Summary</button>
-            </div>
+            <!-- Edge Collapse Handle -->
+            <button class="sidebar-collapse-handle" id="sidebar-collapse-btn" title="Collapse/Expand Node Telemetry Stream" aria-label="Toggle Sidebar">
+                <span class="handle-chevron">&#9664;</span>
+            </button>
+        </aside>
 
-            <!-- Sub-tabs for Speed/Congestion Granularity -->
-            <div class="sub-tabs-container" id="sub-tabs-container">
-                <div class="sub-tabs">
-                    <button class="sub-tab-btn" data-granularity="quarter_hour">15-Min Intervals</button>
-                    <button class="sub-tab-btn" data-granularity="hour">Hourly</button>
-                    <button class="sub-tab-btn active" data-granularity="day">Day of Week</button>
-                    <button class="sub-tab-btn" data-granularity="date">Day of Month</button>
-                    <button class="sub-tab-btn" data-granularity="month">Monthly</button>
-                </div>
-            </div>
+        <!-- Right Main Stage: Map + Floating Semi-Transparent KPI Cards + Collapsible Graphs Drawer -->
+        <main class="main-stage">
+            <!-- Map Stage (Shrinks when sidebar or graphs drawer is uncollapsed) -->
+            <section class="map-stage" id="map-stage">
+                <div id="traffic-map"></div>
 
-            <!-- Road Selector -->
-            <div class="road-selector-row">
-                <label for="road-select" class="road-selector-label">Road:</label>
-                <select id="road-select" class="road-selector">
-                    <option value="0">All Roads (Average)</option>
-                </select>
-            </div>
+                <!-- 5 Semi-Transparent Floating KPI Cards (Red Tabs) -->
+                <div class="kpi-overlay-bar">
+                    <!-- Card 1: Macet, Padat, Lancar -->
+                    <div class="kpi-card kpi-card-nodes">
+                        <div class="kpi-mini-grid">
+                            <div class="kpi-mini-item">
+                                <span class="kpi-mini-val status-macet" id="stat-macet">-</span>
+                                <span class="kpi-mini-label">Macet</span>
+                            </div>
+                            <div class="kpi-mini-item">
+                                <span class="kpi-mini-val status-padat" id="stat-padat">-</span>
+                                <span class="kpi-mini-label">Padat</span>
+                            </div>
+                            <div class="kpi-mini-item">
+                                <span class="kpi-mini-val status-lancar" id="stat-lancar">-</span>
+                                <span class="kpi-mini-label">Lancar</span>
+                            </div>
+                        </div>
+                    </div>
 
-            <!-- Chart Container -->
-            <div class="chart-container">
-                <div id="plotly-chart" class="plotly-chart-wrapper"></div>
-                <div id="summary-table-wrapper" class="summary-table-wrapper" style="display: none;"></div>
-                <div id="chart-loading" class="chart-loading-state">Loading analytics data...</div>
-            </div>
-        </section>
+                    <!-- Card 2: Total Logged Records -->
+                    <div class="kpi-card">
+                        <span class="kpi-label">Total Logged Records</span>
+                        <span class="kpi-val" id="kpi-total-records">—</span>
+                        <span class="kpi-sub">Continuous telemetry rows</span>
+                    </div>
 
-        <!-- Historical Telemetry Timeline Section -->
-        <section id="historical-timeline" class="box analytics-box">
-            <div class="analytics-header">
-                <h2>Historical Telemetry Timeline</h2>
-                <p>Continuous longitudinal timeline tracking speed and congestion progression from inception to present.</p>
-            </div>
+                    <!-- Card 3: Observation Period -->
+                    <div class="kpi-card">
+                        <span class="kpi-label">Observation Period</span>
+                        <span class="kpi-val kpi-val-sm" id="kpi-obs-period">—</span>
+                        <span class="kpi-sub" id="kpi-obs-span">Continuous Logging</span>
+                    </div>
 
-            <!-- Controls row: Resolution, Road Selector, and Range Presets -->
-            <div class="timeline-controls-bar">
-                <div class="timeline-control-group">
-                    <span class="control-group-label">Resolution:</span>
-                    <div class="timeline-sub-tabs" id="timeline-resolution-tabs">
-                        <button class="timeline-sub-tab-btn" data-resolution="15min">15-Min</button>
-                        <button class="timeline-sub-tab-btn" data-resolution="hourly">Hourly</button>
-                        <button class="timeline-sub-tab-btn active" data-resolution="daily">Daily</button>
-                        <button class="timeline-sub-tab-btn" data-resolution="weekly">Weekly</button>
-                        <button class="timeline-sub-tab-btn" data-resolution="monthly">Monthly</button>
+                    <!-- Card 4: Monitored Segments -->
+                    <div class="kpi-card">
+                        <span class="kpi-label">Monitored Segments</span>
+                        <span class="kpi-val" id="kpi-segments">—</span>
+                        <span class="kpi-sub">Tangerang — Tomang Corridor</span>
+                    </div>
+
+                    <!-- Card 5: Corridor Speed & Congestions Average -->
+                    <div class="kpi-card">
+                        <span class="kpi-label">Corridor Avg Speed &amp; Congestion</span>
+                        <span class="kpi-val" id="kpi-corridor-avg">—</span>
+                        <span class="kpi-sub" id="kpi-corridor-sub">Live avg: <span id="stat-speed">-</span></span>
                     </div>
                 </div>
+            </section>
 
-                <div class="timeline-control-group timeline-road-group">
-                    <label for="timeline-road-select" class="control-group-label">Road:</label>
-                    <select id="timeline-road-select" class="road-selector timeline-road-select">
-                        <option value="ALL">All Roads (Corridor Average)</option>
-                    </select>
+            <!-- Collapsible Bottom Graphs Drawer (Blue + Purple + Orange as ONE collapsible unit) -->
+            <section class="graphs-drawer" id="graphs-drawer">
+                <div class="graphs-drawer-bar" id="graphs-collapse-btn" role="button" tabindex="0" aria-expanded="true" title="Collapse/Expand Analytics Graphs">
+                    <div class="graphs-drawer-bar-left">
+                        <span class="graphs-drawer-title">Analytics &amp; Historical Telemetry</span>
+                        <span class="graphs-bar-sep" aria-hidden="true">•</span>
+                        <div class="graphs-shared-legend" aria-label="Chart Legend">
+                            <span class="legend-item"><span class="legend-swatch swatch-speed"></span>Current Speed</span>
+                            <span class="legend-item"><span class="legend-swatch swatch-freeflow"></span>Free Flow</span>
+                            <span class="legend-item"><span class="legend-swatch swatch-congestion"></span>Congestion (%)</span>
+                        </div>
+                    </div>
+                    <span class="graphs-drawer-chevron">&#9660;</span>
                 </div>
 
-                <div class="timeline-control-group">
-                    <span class="control-group-label">Zoom Preset:</span>
-                    <div class="timeline-range-presets" id="timeline-range-presets">
-                        <button class="range-preset-btn" data-range="7d">7D</button>
-                        <button class="range-preset-btn active" data-range="30d">30D</button>
-                        <button class="range-preset-btn" data-range="90d">90D</button>
-                        <button class="range-preset-btn" data-range="1y">1Y</button>
-                        <button class="range-preset-btn" data-range="all">All (Full)</button>
+                <div class="graphs-drawer-body">
+                    <!-- Left Column: Aggregate Graph (Blue) + Historical Graph (Purple) stacked -->
+                    <div class="graphs-left-col">
+                        <!-- Top: Aggregate Graph (Blue) -->
+                        <div class="graph-panel graph-panel-aggregate">
+                            <div class="graph-panel-sidebar">
+                                <span class="graph-panel-label">Aggregate</span>
+                                <div class="graph-controls-vertical">
+                                    <div class="vertical-select-wrap" title="Aggregate Resolution">
+                                        <select id="aggregate-granularity-select" class="road-selector compact-select" aria-label="Aggregate Resolution">
+                                            <option value="quarter_hour">15-Min</option>
+                                            <option value="hour">Hourly</option>
+                                            <option value="day" selected>Day of Week</option>
+                                            <option value="date">Day of Month</option>
+                                            <option value="month">Monthly</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="graph-plot-area">
+                                <div id="plotly-chart" class="plotly-chart-wrapper"></div>
+                                <div id="chart-loading" class="chart-loading-state">Loading analytics data...</div>
+                            </div>
+                        </div>
+
+                        <!-- Bottom: Historical Graph (Purple) -->
+                        <div class="graph-panel graph-panel-historical">
+                            <div class="graph-panel-sidebar">
+                                <span class="graph-panel-label">Historical</span>
+                                <div class="graph-controls-vertical">
+                                    <div class="vertical-select-wrap" title="Historical Resolution">
+                                        <select id="timeline-resolution-select" class="road-selector compact-select" aria-label="Historical Resolution">
+                                            <option value="15min">15-Min</option>
+                                            <option value="hourly">Hourly</option>
+                                            <option value="daily" selected>Daily</option>
+                                            <option value="weekly">Weekly</option>
+                                            <option value="monthly">Monthly</option>
+                                        </select>
+                                    </div>
+                                    <div class="vertical-select-wrap vertical-select-sm" title="Historical Zoom Preset">
+                                        <select id="timeline-range-select" class="road-selector compact-select" aria-label="Historical Zoom Preset">
+                                            <option value="1d">1D</option>
+                                            <option value="7d">7D</option>
+                                            <option value="30d" selected>30D</option>
+                                            <option value="90d">90D</option>
+                                            <option value="1y">1Y</option>
+                                            <option value="all">All</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="graph-plot-area">
+                                <div id="timeline-plotly-chart" class="plotly-chart-wrapper"></div>
+                                <div id="timeline-chart-loading" class="chart-loading-state">Loading historical timeline telemetry...</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Congestions Contribution (Orange) -->
+                    <div class="graphs-right-col">
+                        <div class="graph-panel graph-panel-contributors">
+                            <div class="graph-panel-sidebar graph-panel-sidebar-slim">
+                                <span class="graph-panel-label">Congestions Contribution</span>
+                            </div>
+                            <div class="graph-plot-area">
+                                <div id="contributors-plotly-chart" class="plotly-chart-wrapper"></div>
+                                <div id="contributors-chart-loading" class="chart-loading-state">Loading contribution share...</div>
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </div>
-
-            <!-- Timeline Chart Container -->
-            <div class="chart-container timeline-chart-container">
-                <div id="timeline-plotly-chart" class="plotly-chart-wrapper"></div>
-                <div id="timeline-chart-loading" class="chart-loading-state">Loading historical timeline telemetry...</div>
-            </div>
-        </section>
-    </main>
-
-    <footer class="contact-footer">
-        <div class="footer-sections">
-            <div class="footer-section">
-                <h3 class="footer-title">My Contacts</h3>
-                <div class="footer-links">
-                    <a href="https://wa.me/6281398575252" target="_blank" title="WhatsApp"><img src="assets/whatsapp_logo.png" alt="WhatsApp"></a>
-                    <a href="mailto:fitranhp@gmail.com" title="Email"><img src="assets/gmail_logo.png" alt="Email" class="logo-gmail"></a>
-                    <a href="https://www.linkedin.com/in/muhammad-fitran-ramadhan/?locale=en_US" target="_blank" title="LinkedIn"><img src="assets/linkedin_logo.png" alt="LinkedIn"></a>
-                    <a href="https://www.instagram.com/m._fitran/" target="_blank" title="Instagram"><img src="assets/instagram_logo.jpeg" alt="Instagram"></a>
-                </div>
-            </div>
-            <div class="footer-section">
-                <h3 class="footer-title">Professional Profiles</h3>
-                <div class="footer-links">
-                    <a href="https://github.com/MFitran" target="_blank" title="GitHub"><img src="assets/github_logo.png" alt="GitHub" class="logo-github"></a>
-                    <a href="https://leetcode.com/u/Fitran/" target="_blank" title="LeetCode"><img src="assets/leetcode_logo.png" alt="LeetCode"></a>
-                    <a href="https://scholar.google.com/citations?user=GgtQvKgAAAAJ&hl=en" target="_blank" title="Google Scholar"><img src="assets/google_scholar_logo.png" alt="Google Scholar"></a>
-                    <a href="https://www.researchgate.net/profile/Muhammad-Ramadhan-207" target="_blank" title="ResearchGate"><img src="assets/researchgate_logo.png" alt="ResearchGate"></a>
-                </div>
-            </div>
-        </div>
-        <div class="footer-text">Muhammad Fitran Ramadhan &copy; 2026</div>
-    </footer>
+            </section>
+        </main>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
