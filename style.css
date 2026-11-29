@@ -959,6 +959,110 @@ footer.contact-footer {
     color: #FFF;
 }
 
+/* --- HISTORICAL TELEMETRY TIMELINE --- */
+.timeline-controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #121212;
+}
+
+.timeline-control-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.control-group-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #8f93a1;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    flex-shrink: 0;
+}
+
+.timeline-sub-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.timeline-sub-tab-btn {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid #1a1a1a;
+    color: #6f7380;
+    padding: 6px 13px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.timeline-sub-tab-btn:hover {
+    border-color: #444444;
+    color: #FFFFFF;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.timeline-sub-tab-btn.active {
+    border-color: #38bdf8;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.1);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.15);
+}
+
+.timeline-road-group {
+    flex-grow: 1;
+    min-width: 240px;
+    max-width: 360px;
+}
+
+.timeline-road-select {
+    width: 100%;
+}
+
+.timeline-range-presets {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.range-preset-btn {
+    background: #0d0d0d;
+    border: 1px solid #202020;
+    color: #71717a;
+    padding: 5px 11px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.range-preset-btn:hover {
+    border-color: #444;
+    color: #f4f4f5;
+    background: #18181b;
+}
+
+.range-preset-btn.active {
+    border-color: #f59e0b;
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.15);
+}
+
+.timeline-chart-container {
+    min-height: 520px;
+}
+
 /* --- RESPONSIVE --- */
 @media (max-width: 900px) {
     body { padding-top: 90px; font-size: 16px; }
@@ -972,6 +1076,9 @@ footer.contact-footer {
     .plotly-chart-wrapper { min-height: 350px; }
     .road-selector-row { flex-direction: column; align-items: flex-start; }
     .road-selector { max-width: 100%; }
+    .timeline-controls-bar { flex-direction: column; align-items: flex-start; gap: 14px; }
+    .timeline-control-group { width: 100%; }
+    .timeline-road-group { max-width: 100%; }
     .dataset-meta-grid { grid-template-columns: repeat(2, 1fr); }
 }
 

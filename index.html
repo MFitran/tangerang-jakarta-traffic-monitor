@@ -120,8 +120,7 @@
 
             <!-- Top Level Category Tabs -->
             <div class="category-tabs">
-                <button class="tab-btn active" data-category="speed">Speed Analytics</button>
-                <button class="tab-btn" data-category="congestion">Congestion Analytics</button>
+                <button class="tab-btn active" data-category="traffic">Speed & Congestion</button>
                 <button class="tab-btn" data-category="contributors">Congestion Contributors</button>
                 <button class="tab-btn" data-category="table_data">Data Summary</button>
             </div>
@@ -150,6 +149,52 @@
                 <div id="plotly-chart" class="plotly-chart-wrapper"></div>
                 <div id="summary-table-wrapper" class="summary-table-wrapper" style="display: none;"></div>
                 <div id="chart-loading" class="chart-loading-state">Loading analytics data...</div>
+            </div>
+        </section>
+
+        <!-- Historical Telemetry Timeline Section -->
+        <section id="historical-timeline" class="box analytics-box">
+            <div class="analytics-header">
+                <h2>Historical Telemetry Timeline</h2>
+                <p>Continuous longitudinal timeline tracking speed and congestion progression from inception to present.</p>
+            </div>
+
+            <!-- Controls row: Resolution, Road Selector, and Range Presets -->
+            <div class="timeline-controls-bar">
+                <div class="timeline-control-group">
+                    <span class="control-group-label">Resolution:</span>
+                    <div class="timeline-sub-tabs" id="timeline-resolution-tabs">
+                        <button class="timeline-sub-tab-btn" data-resolution="15min">15-Min</button>
+                        <button class="timeline-sub-tab-btn" data-resolution="hourly">Hourly</button>
+                        <button class="timeline-sub-tab-btn active" data-resolution="daily">Daily</button>
+                        <button class="timeline-sub-tab-btn" data-resolution="weekly">Weekly</button>
+                        <button class="timeline-sub-tab-btn" data-resolution="monthly">Monthly</button>
+                    </div>
+                </div>
+
+                <div class="timeline-control-group timeline-road-group">
+                    <label for="timeline-road-select" class="control-group-label">Road:</label>
+                    <select id="timeline-road-select" class="road-selector timeline-road-select">
+                        <option value="ALL">All Roads (Corridor Average)</option>
+                    </select>
+                </div>
+
+                <div class="timeline-control-group">
+                    <span class="control-group-label">Zoom Preset:</span>
+                    <div class="timeline-range-presets" id="timeline-range-presets">
+                        <button class="range-preset-btn" data-range="7d">7D</button>
+                        <button class="range-preset-btn active" data-range="30d">30D</button>
+                        <button class="range-preset-btn" data-range="90d">90D</button>
+                        <button class="range-preset-btn" data-range="1y">1Y</button>
+                        <button class="range-preset-btn" data-range="all">All (Full)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Timeline Chart Container -->
+            <div class="chart-container timeline-chart-container">
+                <div id="timeline-plotly-chart" class="plotly-chart-wrapper"></div>
+                <div id="timeline-chart-loading" class="chart-loading-state">Loading historical timeline telemetry...</div>
             </div>
         </section>
     </main>

@@ -465,9 +465,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let aggregatesCache = null;
-    let activeCategory = "speed";
+    let activeCategory = "traffic";
     let activeGranularity = "day";
     let selectedRoadId = 0; // 0 = All Roads
+
+    // Historical Timeline State
+    let timelineResolution = "daily";
+    let timelineRange = "30d"; // Default zoom preset for daily resolution
+    let timelineRoad = "ALL";
+    let currentTimelineXVals = [];
 
     const chartDiv = document.getElementById("plotly-chart");
     const summaryTableWrapper = document.getElementById("summary-table-wrapper");
@@ -494,6 +500,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Populate road selector
             populateRoadSelector(aggregatesCache);
+            populateTimelineRoadSelector(aggregatesCache);
             return aggregatesCache;
         } catch (err) {
             console.error("Error fetching traffic_aggregates:", err.message, err.details, err);
@@ -525,6 +532,29 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
         roadSelect.value = String(selectedRoadId);
+    }
+
+    function populateTimelineRoadSelector(data) {
+        const timelineRoadSelect = document.getElementById("timeline-road-select");
+        if (!timelineRoadSelect) return;
+        timelineRoadSelect.innerHTML = '';
+
+        const allRoadsOpt = document.createElement('option');
+        allRoadsOpt.value = 'ALL';
+        allRoadsOpt.textContent = 'All Roads (Corridor Average)';
+        timelineRoadSelect.appendChild(allRoadsOpt);
+
+        data
+            .filter(r => r.road_id !== 0 && r.road_name)
+            .sort((a, b) => a.road_id - b.road_id)
+            .forEach(r => {
+                const opt = document.createElement('option');
+                opt.value = r.road_name;
+                opt.textContent = `#${r.road_id} - ${r.road_name}`;
+                timelineRoadSelect.appendChild(opt);
+            });
+
+        timelineRoadSelect.value = timelineRoad;
     }
 
     // --- Extract data series by granularity ---
@@ -573,8 +603,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return { labels, values };
     }
 
-    // --- Plotly dark theme layout ---
-    function basePlotlyLayout(title, xTitle, yTitle, hovermode = 'x unified') {
+    // --- Plotly dark theme layout with Dual Axis (Speed on Left, Congestion on Right) ---
+    function basePlotlyDualAxisLayout(title, xTitle) {
         return {
             title: {
                 text: title,
@@ -590,34 +620,45 @@ document.addEventListener('DOMContentLoaded', () => {
             font: { family: 'Inter, sans-serif', size: 11, color: '#8f93a1' },
             xaxis: {
                 title: { text: xTitle, font: { size: 12, color: '#6f7380' } },
-                gridcolor: '#1a1a1a',
-                linecolor: '#1a1a1a',
-                tickfont: { size: 10, color: '#6f7380' },
+                gridcolor: 'rgba(255, 255, 255, 0.05)',
+                linecolor: '#222222',
+                tickfont: { size: 10, color: '#94a3b8' },
                 tickangle: -45
             },
             yaxis: {
-                title: { text: yTitle, font: { size: 12, color: '#6f7380' } },
-                gridcolor: '#1a1a1a',
-                linecolor: '#1a1a1a',
-                tickfont: { size: 10, color: '#6f7380' },
-                zeroline: false
+                title: { text: 'Speed (km/h)', font: { size: 12, color: '#38bdf8', family: 'Inter, sans-serif' } },
+                gridcolor: 'rgba(255, 255, 255, 0.06)',
+                linecolor: '#222222',
+                tickfont: { size: 10, color: '#38bdf8', family: 'Inter, sans-serif' },
+                rangemode: 'tozero',
+                zerolinecolor: 'rgba(255, 255, 255, 0.1)'
             },
-            margin: { l: 65, r: 30, t: 95, b: 70 },
+            yaxis2: {
+                title: { text: 'Congestion (%)', font: { size: 12, color: '#f59e0b', family: 'Inter, sans-serif' } },
+                tickfont: { size: 10, color: '#f59e0b', family: 'Inter, sans-serif' },
+                showgrid: false,
+                overlaying: 'y',
+                side: 'right',
+                range: [0, 100],
+                zeroline: false,
+                linecolor: '#222222'
+            },
+            margin: { l: 65, r: 65, t: 95, b: 70 },
             showlegend: true,
             legend: {
-                font: { size: 11, color: '#8f93a1' },
-                bgcolor: 'rgba(0,0,0,0)',
+                font: { size: 11, color: '#e2e8f0', family: 'Inter, sans-serif' },
+                bgcolor: 'transparent',
                 orientation: 'h',
                 x: 0.5,
                 xanchor: 'center',
                 y: 1.05,
                 yanchor: 'bottom'
             },
-            hovermode: hovermode,
+            hovermode: 'x unified',
             hoverlabel: {
-                bgcolor: 'rgba(10,13,20,0.95)',
-                bordercolor: 'rgba(255,255,255,0.15)',
-                font: { family: 'Inter, sans-serif', size: 12, color: '#E0E0E0' }
+                bgcolor: '#0a0d14',
+                bordercolor: '#334155',
+                font: { family: 'Inter, sans-serif', size: 12, color: '#f1f5f9' }
             },
             autosize: true
         };
@@ -662,7 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (chartLoading) chartLoading.classList.add("hidden");
 
         const roadLabel = selectedRoadId === 0
-            ? 'All Roads'
+            ? 'All Roads (Corridor Average)'
             : `#${roadData.road_id} ${roadData.road_name}`;
 
         if (activeCategory === 'table_data') {
@@ -673,10 +714,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (summaryTableWrapper) summaryTableWrapper.style.display = 'none';
             if (chartDiv) chartDiv.style.display = 'block';
 
-            if (activeCategory === 'speed') {
-                renderSpeedChart(roadData, roadLabel);
-            } else if (activeCategory === 'congestion') {
-                renderCongestionChart(roadData, roadLabel);
+            if (activeCategory === 'traffic' || activeCategory === 'speed' || activeCategory === 'congestion') {
+                renderTrafficDualAxisChart(roadData, roadLabel);
             } else if (activeCategory === 'contributors') {
                 renderContributorsChart();
             }
@@ -690,180 +729,61 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function renderSpeedChart(roadData, roadLabel) {
+    function renderTrafficDualAxisChart(roadData, roadLabel) {
         const isAllRoads = selectedRoadId === 0;
         const allRoadsData = aggregatesCache.find(r => r.road_id === 0);
+        const targetData = isAllRoads ? allRoadsData : roadData;
+        if (!targetData) return;
+
         const traces = [];
 
-        if (isAllRoads) {
-            // 1. Draw each individual road using its unique chromatic palette color
-            const individualRoads = aggregatesCache.filter(r => r.road_id !== 0);
-            individualRoads.forEach(road => {
-                const s = extractSeries(road, activeGranularity, 'current_speed');
-                const roadColor = getRoadColor(road.road_id, 0.45);
-                traces.push({
-                    x: s.labels,
-                    y: s.values,
-                    name: `#${road.road_id} ${road.road_name}`,
-                    type: 'scatter',
-                    mode: 'lines',
-                    line: { color: roadColor, width: 1.3 },
-                    hovertemplate: '<b>%{data.name}</b><br>%{x}: %{y:.1f} km/h<extra></extra>',
-                    showlegend: false
-                });
-            });
+        const currentSeries = extractSeries(targetData, activeGranularity, 'current_speed');
+        const freeFlowSeries = extractSeries(targetData, activeGranularity, 'free_flow_speed');
+        const congestionSeries = extractSeries(targetData, activeGranularity, 'congestion');
 
-            // 2. Prominently highlighted combined "All Roads" average lines
-            if (allRoadsData) {
-                const allCurrent = extractSeries(allRoadsData, activeGranularity, 'current_speed');
-                const allFreeFlow = extractSeries(allRoadsData, activeGranularity, 'free_flow_speed');
+        // Trace 1: Current Speed (Left Y-Axis, Cyan #38bdf8)
+        traces.push({
+            name: isAllRoads ? 'Current Speed (Corridor Avg)' : `Current Speed (#${targetData.road_id})`,
+            x: currentSeries.labels,
+            y: currentSeries.values,
+            type: 'scatter',
+            mode: 'lines+markers',
+            line: { color: '#38bdf8', width: 2.8 },
+            marker: { size: 5, color: '#38bdf8' },
+            yaxis: 'y',
+            hovertemplate: 'Speed: %{y:.1f} km/h<extra></extra>'
+        });
 
-                traces.push({
-                    x: allCurrent.labels,
-                    y: allCurrent.values,
-                    name: 'All Roads — Current Speed (Avg)',
-                    type: 'scatter',
-                    mode: 'lines+markers',
-                    line: { color: '#ffffff', width: 3.8 },
-                    marker: { size: 6, color: '#ef4444', line: { color: '#ffffff', width: 1.5 } },
-                    hovertemplate: '<b>All Roads (Current Avg)</b><br>%{x}: <b>%{y:.1f} km/h</b><extra></extra>',
-                    showlegend: true
-                });
+        // Trace 2: Free Flow Speed Baseline (Left Y-Axis, Dashed Muted Slate #64748b)
+        traces.push({
+            name: isAllRoads ? 'Free Flow (Corridor Avg)' : 'Free Flow Speed',
+            x: freeFlowSeries.labels,
+            y: freeFlowSeries.values,
+            type: 'scatter',
+            mode: 'lines',
+            line: { color: '#64748b', width: 1.8, dash: 'dot' },
+            yaxis: 'y',
+            hovertemplate: 'Free Flow: %{y:.1f} km/h<extra></extra>'
+        });
 
-                traces.push({
-                    x: allFreeFlow.labels,
-                    y: allFreeFlow.values,
-                    name: 'All Roads — Free Flow (Avg)',
-                    type: 'scatter',
-                    mode: 'lines',
-                    line: { color: '#38bdf8', width: 2.5, dash: 'dash' },
-                    hovertemplate: '<b>All Roads (Free Flow Avg)</b><br>%{x}: <b>%{y:.1f} km/h</b><extra></extra>',
-                    showlegend: true
-                });
-            }
+        // Trace 3: Congestion Percentage (Right Y-Axis, Amber #f59e0b)
+        traces.push({
+            name: isAllRoads ? 'Congestion (Corridor Avg)' : `Congestion (#${targetData.road_id})`,
+            x: congestionSeries.labels,
+            y: congestionSeries.values,
+            type: 'scatter',
+            mode: 'lines+markers',
+            line: { color: '#f59e0b', width: 2.8 },
+            marker: { size: 5, color: '#f59e0b' },
+            fill: 'tozeroy',
+            fillcolor: 'rgba(245, 158, 11, 0.08)',
+            yaxis: 'y2',
+            hovertemplate: 'Congestion: %{y:.1f}%<extra></extra>'
+        });
 
-            const title = `Average Speed ${granularityLabel(activeGranularity)} — All Roads with Combined Average`;
-            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Speed (km/h)', 'closest');
-            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
-        } else {
-            // Single road selected: road's signature palette color
-            const freeFlow = extractSeries(roadData, activeGranularity, 'free_flow_speed');
-            const current = extractSeries(roadData, activeGranularity, 'current_speed');
-            const roadColor = getRoadColor(roadData.road_id, 1);
-
-            traces.push({
-                x: current.labels,
-                y: current.values,
-                name: `Current Speed (#${roadData.road_id})`,
-                type: 'scatter',
-                mode: 'lines+markers',
-                line: { color: roadColor, width: 3 },
-                marker: { size: 6, color: roadColor, line: { color: '#ffffff', width: 1 } }
-            });
-
-            traces.push({
-                x: freeFlow.labels,
-                y: freeFlow.values,
-                name: 'Free Flow Speed',
-                type: 'scatter',
-                mode: 'lines',
-                line: { color: '#38bdf8', width: 2.2, dash: 'dash' }
-            });
-
-            if (allRoadsData) {
-                const allCurrent = extractSeries(allRoadsData, activeGranularity, 'current_speed');
-                traces.push({
-                    x: allCurrent.labels,
-                    y: allCurrent.values,
-                    name: 'All Roads Benchmark',
-                    type: 'scatter',
-                    mode: 'lines',
-                    line: { color: 'rgba(255, 255, 255, 0.4)', width: 1.5, dash: 'dot' }
-                });
-            }
-
-            const title = `Average Speed ${granularityLabel(activeGranularity)} — ${roadLabel}`;
-            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Speed (km/h)', 'x unified');
-            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
-        }
-    }
-
-    function renderCongestionChart(roadData, roadLabel) {
-        const isAllRoads = selectedRoadId === 0;
-        const allRoadsData = aggregatesCache.find(r => r.road_id === 0);
-        const traces = [];
-
-        if (isAllRoads) {
-            // 1. Draw each individual road using its unique chromatic palette color
-            const individualRoads = aggregatesCache.filter(r => r.road_id !== 0);
-            individualRoads.forEach(road => {
-                const s = extractSeries(road, activeGranularity, 'congestion');
-                const roadColor = getRoadColor(road.road_id, 0.45);
-                traces.push({
-                    x: s.labels,
-                    y: s.values,
-                    name: `#${road.road_id} ${road.road_name}`,
-                    type: 'scatter',
-                    mode: 'lines',
-                    line: { color: roadColor, width: 1.3 },
-                    hovertemplate: '<b>%{data.name}</b><br>%{x}: %{y:.1f}%<extra></extra>',
-                    showlegend: false
-                });
-            });
-
-            // 2. Highlighted combined "All Roads" average congestion line
-            if (allRoadsData) {
-                const allCongestion = extractSeries(allRoadsData, activeGranularity, 'congestion');
-                traces.push({
-                    x: allCongestion.labels,
-                    y: allCongestion.values,
-                    name: 'All Roads — Average Congestion',
-                    type: 'scatter',
-                    mode: 'lines+markers',
-                    line: { color: '#facc15', width: 3.8 },
-                    marker: { size: 6, color: '#f59e0b', line: { color: '#ffffff', width: 1.5 } },
-                    hovertemplate: '<b>All Roads (Average)</b><br>%{x}: <b>%{y:.1f}%</b><extra></extra>',
-                    showlegend: true
-                });
-            }
-
-            const title = `Average Congestion ${granularityLabel(activeGranularity)} — All Roads with Combined Average`;
-            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Congestion (%)', 'closest');
-            layout.yaxis.range = [0, 100];
-            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
-        } else {
-            // Single road selected: colored by road's signature palette color
-            const roadCongestion = extractSeries(roadData, activeGranularity, 'congestion');
-            const roadColor = getRoadColor(roadData.road_id, 0.85);
-
-            traces.push({
-                x: roadCongestion.labels,
-                y: roadCongestion.values,
-                name: `Congestion % (#${roadData.road_id})`,
-                type: 'bar',
-                marker: {
-                    color: roadColor,
-                    line: { color: getRoadColor(roadData.road_id, 1), width: 1.2 }
-                }
-            });
-
-            if (allRoadsData) {
-                const allCongestion = extractSeries(allRoadsData, activeGranularity, 'congestion');
-                traces.push({
-                    x: allCongestion.labels,
-                    y: allCongestion.values,
-                    name: 'All Roads Benchmark',
-                    type: 'scatter',
-                    mode: 'lines',
-                    line: { color: 'rgba(255, 255, 255, 0.65)', width: 2, dash: 'dot' }
-                });
-            }
-
-            const title = `Average Congestion ${granularityLabel(activeGranularity)} — ${roadLabel}`;
-            const layout = basePlotlyLayout(title, xAxisLabel(activeGranularity), 'Congestion (%)', 'x unified');
-            layout.yaxis.range = [0, 100];
-            Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
-        }
+        const title = `Average Speed & Congestion ${granularityLabel(activeGranularity)} — ${roadLabel}`;
+        const layout = basePlotlyDualAxisLayout(title, xAxisLabel(activeGranularity));
+        Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
     }
 
     // Dataset overview metadata cache
@@ -1087,7 +1007,7 @@ document.addEventListener('DOMContentLoaded', () => {
             btn.classList.add("active");
             activeCategory = btn.getAttribute("data-category");
 
-            if (activeCategory === "speed" || activeCategory === "congestion") {
+            if (activeCategory === "traffic" || activeCategory === "speed" || activeCategory === "congestion") {
                 subTabsContainer.classList.remove("hidden");
                 if (roadSelectorRow) roadSelectorRow.style.display = "flex";
             } else {
@@ -1115,8 +1035,340 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // ==========================================
+    // HISTORICAL TELEMETRY TIMELINE CONTROLLER
+    // ==========================================
+    const DEFAULT_RANGE_PER_RESOLUTION = {
+        "15min": "7d",
+        "hourly": "7d",
+        "daily": "30d",
+        "weekly": "90d",
+        "monthly": "1y"
+    };
+
+    const timelineResolutionButtons = document.querySelectorAll("#timeline-resolution-tabs .timeline-sub-tab-btn");
+    const timelineRangeButtons = document.querySelectorAll("#timeline-range-presets .range-preset-btn");
+    const timelineRoadSelect = document.getElementById("timeline-road-select");
+    const timelineChartDiv = document.getElementById("timeline-plotly-chart");
+    const timelineLoadingEl = document.getElementById("timeline-chart-loading");
+
+    function parseTimelineDate(val) {
+        if (!val) return new Date();
+        if (val.length === 7) return new Date(`${val}-01T00:00:00`);
+        return new Date(val.replace(" ", "T"));
+    }
+
+    function applyTimelineZoom(rangePreset) {
+        if (!timelineChartDiv || !window.Plotly) return;
+        timelineRange = rangePreset;
+
+        timelineRangeButtons.forEach(b => {
+            b.classList.toggle("active", b.getAttribute("data-range") === rangePreset);
+        });
+
+        if (rangePreset === "all") {
+            Plotly.relayout(timelineChartDiv, {
+                "xaxis.autorange": true
+            });
+            return;
+        }
+
+        if (!currentTimelineXVals || currentTimelineXVals.length === 0) return;
+
+        const latestStr = currentTimelineXVals[currentTimelineXVals.length - 1];
+        const endDate = parseTimelineDate(latestStr);
+        const startDate = new Date(endDate.getTime());
+
+        if (rangePreset === "7d") {
+            startDate.setDate(startDate.getDate() - 7);
+        } else if (rangePreset === "30d") {
+            startDate.setDate(startDate.getDate() - 30);
+        } else if (rangePreset === "90d") {
+            startDate.setDate(startDate.getDate() - 90);
+        } else if (rangePreset === "1y") {
+            startDate.setFullYear(startDate.getFullYear() - 1);
+        }
+
+        const fmtStart = startDate.toISOString().replace("T", " ").substring(0, 19);
+        const fmtEnd = endDate.toISOString().replace("T", " ").substring(0, 19);
+
+        Plotly.relayout(timelineChartDiv, {
+            "xaxis.autorange": false,
+            "xaxis.range": [fmtStart, fmtEnd]
+        });
+    }
+
+    async function fetchHistoricalTimeline() {
+        if (!timelineChartDiv) return;
+        if (timelineLoadingEl) {
+            timelineLoadingEl.textContent = "Aggregating complete historical timeline telemetry...";
+            timelineLoadingEl.classList.remove("hidden");
+        }
+
+        try {
+            const client = window.getSupabaseClient();
+            if (!client) throw new Error("Supabase client not initialized");
+
+            const roadParam = timelineRoad === "ALL" ? null : timelineRoad;
+
+            // Fetch complete dataset (p_start_date: null, p_end_date: null) so full history is pannable
+            const { data, error } = await client.rpc("get_historical_traffic_timeline", {
+                p_road_name: roadParam,
+                p_resolution: timelineResolution,
+                p_start_date: null,
+                p_end_date: null
+            });
+
+            if (error) throw error;
+            let rawData = data;
+            if (typeof rawData === "string") {
+                try { rawData = JSON.parse(rawData); } catch (e) {}
+            }
+            const timelineData = Array.isArray(rawData) ? rawData : [];
+            renderTimelineChart(timelineData);
+        } catch (err) {
+            console.error("Error fetching historical traffic timeline:", err);
+            if (timelineLoadingEl) {
+                timelineLoadingEl.textContent = `Failed to load timeline: ${err.message || 'RPC error'}`;
+                timelineLoadingEl.classList.remove("hidden");
+            }
+        }
+    }
+
+    function renderTimelineChart(timelineData) {
+        if (!timelineChartDiv || !window.Plotly) return;
+
+        if (!timelineData || timelineData.length === 0) {
+            if (timelineLoadingEl) {
+                timelineLoadingEl.textContent = "No telemetry records found for this selection.";
+                timelineLoadingEl.classList.remove("hidden");
+            }
+            Plotly.purge(timelineChartDiv);
+            currentTimelineXVals = [];
+            return;
+        }
+
+        if (timelineLoadingEl) {
+            timelineLoadingEl.classList.add("hidden");
+        }
+
+        const xVals = [];
+        const speedVals = [];
+        const freeFlowVals = [];
+        const congestionVals = [];
+
+        timelineData.forEach(row => {
+            xVals.push(row.bucket_time);
+            speedVals.push(row.avg_current_speed != null ? parseFloat(row.avg_current_speed) : null);
+            freeFlowVals.push(row.avg_free_flow_speed != null ? parseFloat(row.avg_free_flow_speed) : null);
+            congestionVals.push(row.avg_congestion != null ? parseFloat(row.avg_congestion) : null);
+        });
+
+        currentTimelineXVals = xVals;
+
+        // Calculate initial zoom range based on active preset (while loading 100% of data for panning)
+        let initialXRange = undefined;
+        let isAutorange = true;
+
+        if (timelineRange && timelineRange !== "all" && xVals.length > 0) {
+            const latestStr = xVals[xVals.length - 1];
+            const endDate = parseTimelineDate(latestStr);
+            const startDate = new Date(endDate.getTime());
+
+            if (timelineRange === "7d") {
+                startDate.setDate(startDate.getDate() - 7);
+            } else if (timelineRange === "30d") {
+                startDate.setDate(startDate.getDate() - 30);
+            } else if (timelineRange === "90d") {
+                startDate.setDate(startDate.getDate() - 90);
+            } else if (timelineRange === "1y") {
+                startDate.setFullYear(startDate.getFullYear() - 1);
+            }
+
+            const fmtStart = startDate.toISOString().replace("T", " ").substring(0, 19);
+            const fmtEnd = endDate.toISOString().replace("T", " ").substring(0, 19);
+            initialXRange = [fmtStart, fmtEnd];
+            isAutorange = false;
+        }
+
+        const traceType = xVals.length > 2500 ? "scattergl" : "scatter";
+
+        // Trace 1: Current Speed (Left Y-Axis, Cyan #38bdf8)
+        const speedTrace = {
+            name: "Current Speed (km/h)",
+            x: xVals,
+            y: speedVals,
+            type: traceType,
+            mode: "lines",
+            line: { color: "#38bdf8", width: 2.2 },
+            yaxis: "y",
+            hovertemplate: "Speed: %{y:.1f} km/h<extra></extra>"
+        };
+
+        // Trace 2: Free Flow Baseline (Left Y-Axis, Dashed Muted Slate #64748b)
+        const freeFlowTrace = {
+            name: "Free Flow Speed (km/h)",
+            x: xVals,
+            y: freeFlowVals,
+            type: traceType,
+            mode: "lines",
+            line: { color: "#64748b", width: 1.5, dash: "dot" },
+            yaxis: "y",
+            hovertemplate: "Free Flow: %{y:.1f} km/h<extra></extra>"
+        };
+
+        // Trace 3: Congestion Percentage (Right Y-Axis, Amber #f59e0b)
+        const congestionTrace = {
+            name: "Congestion (%)",
+            x: xVals,
+            y: congestionVals,
+            type: traceType,
+            mode: "lines",
+            line: { color: "#f59e0b", width: 2.2 },
+            fill: "tozeroy",
+            fillcolor: "rgba(245, 158, 11, 0.08)",
+            yaxis: "y2",
+            hovertemplate: "Congestion: %{y:.1f}%<extra></extra>"
+        };
+
+        const roadTitle = timelineRoad === "ALL" ? "All Roads (Corridor Average)" : timelineRoad;
+        const resTitleMap = {
+            "15min": "15-Minute Resolution",
+            "hourly": "Hourly Resolution",
+            "daily": "Daily Resolution",
+            "weekly": "Weekly Resolution",
+            "monthly": "Monthly Resolution"
+        };
+
+        const layout = {
+            title: {
+                text: `${roadTitle} — ${resTitleMap[timelineResolution] || "Timeline"}`,
+                font: { color: "#FFFFFF", size: 16, family: "Inter, sans-serif" },
+                x: 0.03,
+                y: 0.96,
+                pad: { b: 12 }
+            },
+            paper_bgcolor: "#000000",
+            plot_bgcolor: "#000000",
+            hovermode: "x unified",
+            dragmode: "pan", // Click & drag pans left and right smoothly
+            hoverlabel: {
+                bgcolor: "#0a0d14",
+                bordercolor: "#334155",
+                font: { color: "#f1f5f9", family: "Inter, sans-serif", size: 12 }
+            },
+            legend: {
+                orientation: "h",
+                x: 0.5,
+                y: 1.12,
+                xanchor: "center",
+                font: { color: "#e2e8f0", size: 11, family: "Inter, sans-serif" },
+                bgcolor: "transparent"
+            },
+            xaxis: {
+                title: { text: "Timestamp (WIB / Local Jakarta)", font: { color: "#94a3b8", size: 11 } },
+                tickfont: { color: "#94a3b8", size: 10, family: "Inter, sans-serif" },
+                gridcolor: "rgba(255, 255, 255, 0.05)",
+                linecolor: "#222222",
+                zeroline: false,
+                autorange: isAutorange,
+                range: initialXRange,
+                fixedrange: false // Pan & zoom enabled horizontally
+            },
+            yaxis: {
+                title: { text: "Speed (km/h)", font: { color: "#38bdf8", size: 12, family: "Inter, sans-serif" } },
+                tickfont: { color: "#38bdf8", size: 10, family: "Inter, sans-serif" },
+                gridcolor: "rgba(255, 255, 255, 0.06)",
+                linecolor: "#222222",
+                rangemode: "tozero",
+                zerolinecolor: "rgba(255, 255, 255, 0.1)",
+                fixedrange: true // Keeps speed axis stable while panning across time
+            },
+            yaxis2: {
+                title: { text: "Congestion (%)", font: { color: "#f59e0b", size: 12, family: "Inter, sans-serif" } },
+                tickfont: { color: "#f59e0b", size: 10, family: "Inter, sans-serif" },
+                showgrid: false,
+                overlaying: "y",
+                side: "right",
+                range: [0, 100],
+                zeroline: false,
+                linecolor: "#222222",
+                fixedrange: true // Congestion remains fixed between 0% and 100%
+            },
+            margin: { l: 60, r: 60, t: 90, b: 60 }
+        };
+
+        const config = {
+            responsive: true,
+            scrollZoom: true, // Smooth mouse wheel / pinch zoom
+            displayModeBar: true,
+            modeBarButtonsToRemove: ["lasso2d", "select2d"],
+            displaylogo: false
+        };
+
+        Plotly.react(timelineChartDiv, [speedTrace, freeFlowTrace, congestionTrace], layout, config);
+
+        // Highlight active zoom preset button
+        timelineRangeButtons.forEach(b => {
+            b.classList.toggle("active", b.getAttribute("data-range") === timelineRange);
+        });
+
+        // Listen for manual panning/zooming to update preset button state
+        timelineChartDiv.removeAllListeners?.("plotly_relayout");
+        timelineChartDiv.on?.("plotly_relayout", (eventData) => {
+            if (eventData["xaxis.autorange"]) {
+                timelineRange = "all";
+                timelineRangeButtons.forEach(b => {
+                    b.classList.toggle("active", b.getAttribute("data-range") === "all");
+                });
+            } else if (eventData["xaxis.range[0]"] || eventData["xaxis.range"]) {
+                // If user panned/zoomed manually away, deselect presets unless matching
+                timelineRangeButtons.forEach(b => b.classList.remove("active"));
+            }
+        });
+    }
+
+    // Attach timeline event listeners
+    timelineResolutionButtons.forEach(btn => {
+        btn.addEventListener("click", () => {
+            timelineResolutionButtons.forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            timelineResolution = btn.getAttribute("data-resolution");
+
+            // Auto-select resolution's designated default zoom preset
+            const defaultPreset = DEFAULT_RANGE_PER_RESOLUTION[timelineResolution] || "all";
+            timelineRange = defaultPreset;
+            timelineRangeButtons.forEach(b => {
+                b.classList.toggle("active", b.getAttribute("data-range") === timelineRange);
+            });
+
+            fetchHistoricalTimeline();
+        });
+    });
+
+    timelineRangeButtons.forEach(btn => {
+        btn.addEventListener("click", () => {
+            const range = btn.getAttribute("data-range");
+            applyTimelineZoom(range);
+        });
+    });
+
+    if (timelineRoadSelect) {
+        timelineRoadSelect.addEventListener("change", () => {
+            timelineRoad = timelineRoadSelect.value;
+            fetchHistoricalTimeline();
+        });
+    }
+
+    window.addEventListener("resize", () => {
+        if (timelineChartDiv && window.Plotly) {
+            Plotly.Plots.resize(timelineChartDiv);
+        }
+    });
+
     // --- Initial analytics load ---
     Promise.all([fetchTrafficAggregates(), fetchDatasetMetadata()]).then(() => {
         renderChart();
+        fetchHistoricalTimeline();
     });
 });
