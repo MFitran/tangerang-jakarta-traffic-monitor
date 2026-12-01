@@ -85,32 +85,32 @@
                         </div>
                     </div>
 
-                    <!-- Card 2: Total Logged Records -->
-                    <div class="kpi-card">
-                        <span class="kpi-label">Total Logged Records</span>
-                        <span class="kpi-val" id="kpi-total-records">—</span>
-                        <span class="kpi-sub">Continuous telemetry rows</span>
-                    </div>
-
-                    <!-- Card 3: Observation Period -->
-                    <div class="kpi-card">
-                        <span class="kpi-label">Observation Period</span>
-                        <span class="kpi-val kpi-val-sm" id="kpi-obs-period">—</span>
-                        <span class="kpi-sub" id="kpi-obs-span">Continuous Logging</span>
-                    </div>
-
-                    <!-- Card 4: Monitored Segments -->
+                    <!-- Card 2: Monitored Segments -->
                     <div class="kpi-card">
                         <span class="kpi-label">Monitored Segments</span>
                         <span class="kpi-val" id="kpi-segments">—</span>
                         <span class="kpi-sub">Tangerang — Tomang Corridor</span>
                     </div>
 
-                    <!-- Card 5: Corridor Speed & Congestions Average -->
+                    <!-- Card 3: Corridor Speed & Congestions Average -->
                     <div class="kpi-card">
                         <span class="kpi-label">Corridor Avg Speed &amp; Congestion</span>
                         <span class="kpi-val" id="kpi-corridor-avg">—</span>
                         <span class="kpi-sub" id="kpi-corridor-sub">Live avg: <span id="stat-speed">-</span></span>
+                    </div>
+
+                    <!-- Card 4: Total Logged Records -->
+                    <div class="kpi-card">
+                        <span class="kpi-label">Total Logged Records</span>
+                        <span class="kpi-val" id="kpi-total-records">—</span>
+                        <span class="kpi-sub">Continuous telemetry rows</span>
+                    </div>
+
+                    <!-- Card 5: Observation Period -->
+                    <div class="kpi-card">
+                        <span class="kpi-label">Observation Period</span>
+                        <span class="kpi-val kpi-val-sm" id="kpi-obs-period">—</span>
+                        <span class="kpi-sub" id="kpi-obs-span">Continuous Logging</span>
                     </div>
                 </div>
             </section>
@@ -188,15 +188,15 @@
                         </div>
                     </div>
 
-                    <!-- Right Column: Congestions Contribution (Orange) -->
+                    <!-- Right Column: Congestion Ranking (Horizontal Bar) -->
                     <div class="graphs-right-col">
                         <div class="graph-panel graph-panel-contributors">
                             <div class="graph-panel-sidebar graph-panel-sidebar-slim">
-                                <span class="graph-panel-label">Congestions Contribution</span>
+                                <span class="graph-panel-label">Congestion Ranking</span>
                             </div>
                             <div class="graph-plot-area">
                                 <div id="contributors-plotly-chart" class="plotly-chart-wrapper"></div>
-                                <div id="contributors-chart-loading" class="chart-loading-state">Loading contribution share...</div>
+                                <div id="contributors-chart-loading" class="chart-loading-state">Loading congestion ranking...</div>
                             </div>
                         </div>
                     </div>

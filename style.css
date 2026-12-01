@@ -769,7 +769,7 @@ header {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 2.2fr 1fr;
+    grid-template-columns: 1.9fr 1fr;
     gap: 6px;
     padding: 6px;
     overflow: hidden;
@@ -877,6 +877,29 @@ header {
 .plotly-chart-wrapper {
     width: 100%;
     height: 100%;
+}
+
+.graph-panel-contributors .graph-plot-area {
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.graph-panel-contributors .graph-plot-area::-webkit-scrollbar {
+    width: 5px;
+}
+
+.graph-panel-contributors .graph-plot-area::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.graph-panel-contributors .graph-plot-area::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 3px;
+}
+
+.graph-panel-contributors .plotly-chart-wrapper {
+    height: auto;
+    min-height: 100%;
 }
 
 .chart-loading-state {

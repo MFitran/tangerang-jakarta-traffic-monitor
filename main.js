@@ -812,6 +812,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function getCongestionBarColor(pct) {
+        if (pct >= 20) return '#ef4444';
+        if (pct >= 12) return '#f59e0b';
+        if (pct >= 6) return '#eab308';
+        return '#10b981';
+    }
+
+    function truncateRoadLabel(name, maxLen = 12) {
+        if (!name || name.length <= maxLen) return name || '';
+        return `${name.slice(0, maxLen - 1).trimEnd()}…`;
+    }
+
     function renderContributorsChart() {
         if (!aggregatesCache || !contributorsChartDiv) return;
         if (contributorsLoading) contributorsLoading.classList.add("hidden");
@@ -820,33 +832,92 @@ document.addEventListener('DOMContentLoaded', () => {
             .filter(r => r.road_id !== 0)
             .map(r => ({
                 id: r.road_id,
-                name: r.road_name,
-                congestion: r.avg_congestion_overall ?? 0
+                name: r.road_name || `Road #${r.road_id}`,
+                congestion: r.avg_congestion_overall ?? 0,
+                speed: r.avg_current_speed_overall ?? null
             }))
-            .sort((a, b) => b.congestion - a.congestion);
+            .sort((a, b) => b.congestion - a.congestion || a.id - b.id);
+
+        const totalCongestion = roads.reduce((sum, r) => sum + r.congestion, 0);
+        const maxCongestion = roads.length > 0 ? Math.max(...roads.map(r => r.congestion)) : 100;
+        const xMax = Math.max(10, Math.ceil(maxCongestion * 1.08));
+        const chartHeight = Math.max(260, roads.length * 22 + 34);
+        const leftMargin = 86;
+
+        contributorsChartDiv.style.height = `${chartHeight}px`;
+
+        const yCategories = roads.map((r, idx) => `${idx + 1}. ${r.name}`);
+        const xValues = roads.map(r => r.congestion);
+        const barColors = roads.map(r => getCongestionBarColor(r.congestion));
+        const customData = roads.map((r, idx) => {
+            const share = totalCongestion > 0 ? (r.congestion / totalCongestion) * 100 : 0;
+            const speedText = r.speed != null ? `${r.speed.toFixed(1)} km/h` : '—';
+            return [idx + 1, r.id, r.name, share, speedText];
+        });
 
         const traces = [{
-            labels: roads.map(r => `#${r.id} ${r.name}`),
-            values: roads.map(r => r.congestion),
-            type: 'pie',
-            hole: 0.42,
-            sort: false,
-            textinfo: 'percent',
-            textposition: 'inside',
-            insidetextorientation: 'radial',
+            type: 'bar',
+            orientation: 'h',
+            x: xValues,
+            y: yCategories,
+            text: xValues.map(v => `${v.toFixed(1)}%`),
+            textposition: 'outside',
+            textfont: { family: 'Inter, sans-serif', size: 8.5, color: '#cbd5e1' },
+            cliponaxis: false,
+            customdata: customData,
             marker: {
-                colors: roads.map(r => getRoadColor(r.id, 1)),
-                line: { color: '#000000', width: 1.2 }
+                color: barColors,
+                line: { color: 'rgba(255,255,255,0.08)', width: 0.6 }
             },
-            hovertemplate: '<b>%{label}</b><br>Average Congestion: <b>%{value:.1f}%</b><br>Corridor Contribution Share: <b>%{percent}</b><extra></extra>'
+            hovertemplate:
+                '<b>#%{customdata[0]} Rank • Node #%{customdata[1]}</b><br>' +
+                '%{customdata[2]}<br>' +
+                'Avg Congestion: <b>%{x:.1f}%</b><br>' +
+                'Corridor Share: <b>%{customdata[3]:.1f}%</b><br>' +
+                'Avg Speed: <b>%{customdata[4]}</b><extra></extra>'
         }];
 
+        const annotations = roads.map((r, idx) => ({
+            xref: 'paper',
+            x: 0,
+            xshift: -(leftMargin - 6),
+            yref: 'y',
+            y: yCategories[idx],
+            text: `${idx + 1}. ${truncateRoadLabel(r.name, 12)}`,
+            xanchor: 'left',
+            yanchor: 'middle',
+            align: 'left',
+            showarrow: false,
+            font: { family: 'Inter, sans-serif', size: 8.5, color: '#e2e8f0' }
+        }));
+
         const layout = {
+            height: chartHeight,
             paper_bgcolor: '#000000',
             plot_bgcolor: '#000000',
-            font: { family: 'Inter, sans-serif', size: 10, color: '#8f93a1' },
-            margin: { l: 10, r: 10, t: 10, b: 10 },
+            font: { family: 'Inter, sans-serif', size: 9, color: '#94a3b8' },
+            margin: { l: leftMargin, r: 34, t: 22, b: 6 },
+            bargap: 0.28,
             showlegend: false,
+            annotations,
+            xaxis: {
+                side: 'top',
+                range: [0, xMax],
+                ticksuffix: '%',
+                fixedrange: true,
+                gridcolor: 'rgba(255, 255, 255, 0.06)',
+                linecolor: '#222222',
+                zerolinecolor: 'rgba(255, 255, 255, 0.12)',
+                tickfont: { size: 8.5, color: '#94a3b8' }
+            },
+            yaxis: {
+                autorange: 'reversed',
+                type: 'category',
+                showticklabels: false,
+                fixedrange: true,
+                linecolor: '#222222',
+                showgrid: false
+            },
             hoverlabel: {
                 bgcolor: 'rgba(10,13,20,0.95)',
                 bordercolor: 'rgba(255,255,255,0.15)',
