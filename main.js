@@ -157,6 +157,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const card = document.createElement('div');
             card.className = 'node-card';
+            if (node.id === selectedRoadId) {
+                card.classList.add('active');
+            }
             card.id = `node-card-${node.id}`;
             card.style.background = alphaBg;
             card.style.border = `1px solid ${hexCode}20`;
@@ -182,10 +185,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `;
 
-            // Clicking a card zooms map to marker and triggers its popup
+            // Clicking a card focuses graphs on this road (or deselects if already focused)
             card.addEventListener('click', () => {
-                document.querySelectorAll('.node-card').forEach(c => c.classList.remove('active'));
-                card.classList.add('active');
+                if (selectedRoadId === node.id) {
+                    deselectRoadFocus();
+                    return;
+                }
+
+                setRoadFocus(node.id, node.road_name);
 
                 if (node.coordinate && Array.isArray(node.coordinate) && node.coordinate.length === 2) {
                     map.flyTo(node.coordinate, 15, { animate: true, duration: 0.8 });
@@ -341,19 +348,25 @@ document.addEventListener('DOMContentLoaded', () => {
                     centerDot.bindPopup(popupContent);
 
                     // Mouse hover visual feedback
-                    areaBubble.on('mouseover', function () { this.setStyle({ fillOpacity: 0.22, weight: 2 }); });
-                    areaBubble.on('mouseout', function () { this.setStyle({ fillOpacity: 0.1, weight: 1.2 }); });
+                    areaBubble.on('mouseover', function () { this.setStyle({ fillOpacity: 0.28, weight: 2.2 }); });
+                    areaBubble.on('mouseout', function () {
+                        const isFocused = selectedRoadId !== 0 && coordNode.id === selectedRoadId;
+                        this.setStyle({
+                            fillOpacity: isFocused ? 0.24 : 0.1,
+                            weight: isFocused ? 2.2 : 1.2
+                        });
+                    });
 
-                    // Clicking marker triggers sidebar highlight and scroll sync
-                    const handleMarkerClick = () => {
-                        map.flyTo(targetPoint, 15, { animate: true, duration: 0.8 });
-                        
-                        const card = document.getElementById(`node-card-${coordNode.id}`);
-                        if (card) {
-                            document.querySelectorAll('.node-card').forEach(c => c.classList.remove('active'));
-                            card.classList.add('active');
-                            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    // Clicking marker focuses graphs on this road (or deselects if already focused)
+                    const handleMarkerClick = (e) => {
+                        if (e) L.DomEvent.stopPropagation(e);
+                        if (selectedRoadId === coordNode.id) {
+                            deselectRoadFocus();
+                            setTimeout(() => { map.closePopup(); }, 0);
+                            return;
                         }
+                        map.flyTo(targetPoint, 15, { animate: true, duration: 0.8 });
+                        setRoadFocus(coordNode.id, coordNode.road_name, { scrollCardIntoView: true });
                     };
 
                     areaBubble.on('click', handleMarkerClick);
@@ -362,7 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     trafficVectorGroup.addLayer(areaBubble);
                     trafficVectorGroup.addLayer(centerDot);
 
-                    markerMap.set(coordNode.id, { marker: centerDot, bubble: areaBubble });
+                    markerMap.set(coordNode.id, { marker: centerDot, bubble: areaBubble, hexCode });
                 }
             });
 
@@ -380,6 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Update stats & sidebar
             updateStats(allRecords);
             filterAndRenderList();
+            syncFocusedMarkerStyles();
 
             const clock = latestFetchedAt ? latestFetchedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'N/A';
             const updateTag = document.getElementById('last-update-tag');
@@ -469,14 +483,145 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let aggregatesCache = null;
-    let activeGranularity = "day";
+    let activeGranularity = "quarter_hour";
     let selectedRoadId = 0; // 0 = All Roads
 
     // Historical Timeline State
-    let timelineResolution = "daily";
-    let timelineRange = "30d"; // Default zoom preset for daily resolution
+    let timelineResolution = "15min";
+    let timelineRange = "7d"; // Default zoom preset for 15-min resolution
     let timelineRoad = "ALL";
     let currentTimelineXVals = [];
+    let latestTimelineRequestId = 0;
+
+    const roadFocusPill = document.getElementById("road-focus-pill");
+    const roadFocusText = document.getElementById("road-focus-text");
+    const roadFocusClearBtn = document.getElementById("road-focus-clear-btn");
+    const sidebarDeselectBtn = document.getElementById("sidebar-deselect-btn");
+
+    function syncFocusedMarkerStyles() {
+        markerMap.forEach((entry, id) => {
+            const isFocused = selectedRoadId !== 0 && id === selectedRoadId;
+            if (isFocused) {
+                entry.bubble.setStyle({
+                    color: '#38bdf8',
+                    fillColor: entry.hexCode,
+                    fillOpacity: 0.24,
+                    weight: 2.2,
+                    dashArray: null
+                });
+                entry.marker.setStyle({
+                    radius: 8,
+                    color: '#38bdf8',
+                    weight: 2.5,
+                    fillColor: entry.hexCode,
+                    fillOpacity: 1
+                });
+                entry.bubble.bringToFront();
+                entry.marker.bringToFront();
+            } else {
+                entry.bubble.setStyle({
+                    color: entry.hexCode,
+                    fillColor: entry.hexCode,
+                    fillOpacity: 0.1,
+                    weight: 1.2,
+                    dashArray: '3, 5'
+                });
+                entry.marker.setStyle({
+                    radius: 6,
+                    color: '#FFFFFF',
+                    weight: 1.5,
+                    fillColor: entry.hexCode,
+                    fillOpacity: 1
+                });
+            }
+        });
+    }
+
+    function updateRoadFocusUI(roadId, roadName) {
+        const isFocused = roadId !== 0 && Boolean(roadName);
+        if (roadFocusPill) {
+            roadFocusPill.classList.toggle("is-focused", isFocused);
+        }
+        if (roadFocusText) {
+            roadFocusText.textContent = isFocused
+                ? `Focus: #${roadId} ${roadName}`
+                : "All Roads (Corridor Avg)";
+            roadFocusText.title = isFocused
+                ? `#${roadId} ${roadName}`
+                : "All Roads (Corridor Average)";
+        }
+        if (roadFocusClearBtn) {
+            roadFocusClearBtn.hidden = !isFocused;
+        }
+        if (sidebarDeselectBtn) {
+            sidebarDeselectBtn.disabled = !isFocused;
+            sidebarDeselectBtn.classList.toggle("is-active", isFocused);
+            sidebarDeselectBtn.textContent = isFocused ? "Deselect" : "All Roads";
+        }
+        if (roadSelect) {
+            roadSelect.value = String(roadId);
+        }
+        const timelineRoadSelect = document.getElementById("timeline-road-select");
+        if (timelineRoadSelect) {
+            timelineRoadSelect.value = isFocused ? roadName : "ALL";
+        }
+
+        document.querySelectorAll('.node-card').forEach(c => c.classList.remove('active'));
+        if (isFocused) {
+            const activeCard = document.getElementById(`node-card-${roadId}`);
+            if (activeCard) activeCard.classList.add('active');
+        }
+    }
+
+    function setRoadFocus(roadId, roadName = null, options = {}) {
+        const { scrollCardIntoView = false } = options;
+        const normalizedId = Number(roadId) || 0;
+        const resolvedName = normalizedId === 0
+            ? null
+            : (roadName || allRecords.find(r => r.id === normalizedId)?.road_name || aggregatesCache?.find(r => r.road_id === normalizedId)?.road_name || null);
+
+        selectedRoadId = resolvedName ? normalizedId : 0;
+        timelineRoad = resolvedName || "ALL";
+
+        updateRoadFocusUI(selectedRoadId, resolvedName);
+        syncFocusedMarkerStyles();
+
+        if (scrollCardIntoView && selectedRoadId !== 0) {
+            const card = document.getElementById(`node-card-${selectedRoadId}`);
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        renderChart();
+        renderContributorsChart();
+        fetchHistoricalTimeline();
+    }
+
+    function deselectRoadFocus() {
+        if (selectedRoadId === 0 && timelineRoad === "ALL") return;
+        map.closePopup();
+        setRoadFocus(0, null);
+    }
+
+    roadFocusPill?.addEventListener("click", (e) => {
+        e.stopPropagation();
+    });
+
+    roadFocusClearBtn?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deselectRoadFocus();
+    });
+
+    sidebarDeselectBtn?.addEventListener("click", () => {
+        deselectRoadFocus();
+    });
+
+    map.on("click", () => {
+        if (selectedRoadId !== 0) {
+            deselectRoadFocus();
+        }
+    });
 
     const chartDiv = document.getElementById("plotly-chart");
     const contributorsChartDiv = document.getElementById("contributors-plotly-chart");
@@ -679,7 +824,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!aggregatesCache || aggregatesCache.length === 0) return;
 
         const roadData = aggregatesCache.find(r => r.road_id === selectedRoadId);
-        if (!roadData && selectedRoadId !== 0) return;
+        if (!roadData && selectedRoadId !== 0) {
+            if (chartLoading) {
+                chartLoading.textContent = "No aggregate telemetry found for this road.";
+                chartLoading.classList.remove("hidden");
+            }
+            if (chartDiv && window.Plotly) {
+                Plotly.purge(chartDiv);
+            }
+            return;
+        }
 
         if (chartLoading) chartLoading.classList.add("hidden");
 
@@ -849,6 +1003,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const yCategories = roads.map((r, idx) => `${idx + 1}. ${r.name}`);
         const xValues = roads.map(r => r.congestion);
         const barColors = roads.map(r => getCongestionBarColor(r.congestion));
+        const hasRoadFocus = selectedRoadId !== 0;
+        const barOpacities = roads.map(r => (!hasRoadFocus || r.id === selectedRoadId ? 1 : 0.42));
+        const barLineColors = roads.map(r => (hasRoadFocus && r.id === selectedRoadId ? '#38bdf8' : 'rgba(255,255,255,0.08)'));
+        const barLineWidths = roads.map(r => (hasRoadFocus && r.id === selectedRoadId ? 2 : 0.6));
         const customData = roads.map((r, idx) => {
             const share = totalCongestion > 0 ? (r.congestion / totalCongestion) * 100 : 0;
             const speedText = r.speed != null ? `${r.speed.toFixed(1)} km/h` : '—';
@@ -867,7 +1025,8 @@ document.addEventListener('DOMContentLoaded', () => {
             customdata: customData,
             marker: {
                 color: barColors,
-                line: { color: 'rgba(255,255,255,0.08)', width: 0.6 }
+                opacity: barOpacities,
+                line: { color: barLineColors, width: barLineWidths }
             },
             hovertemplate:
                 '<b>#%{customdata[0]} Rank • Node #%{customdata[1]}</b><br>' +
@@ -888,7 +1047,11 @@ document.addEventListener('DOMContentLoaded', () => {
             yanchor: 'middle',
             align: 'left',
             showarrow: false,
-            font: { family: 'Inter, sans-serif', size: 8.5, color: '#e2e8f0' }
+            font: {
+                family: 'Inter, sans-serif',
+                size: 8.5,
+                color: hasRoadFocus && r.id === selectedRoadId ? '#38bdf8' : '#e2e8f0'
+            }
         }));
 
         const layout = {
@@ -1065,6 +1228,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function fetchHistoricalTimeline() {
         if (!timelineChartDiv) return;
+        const requestId = ++latestTimelineRequestId;
+
         if (timelineLoadingEl) {
             timelineLoadingEl.textContent = "Aggregating complete historical timeline telemetry...";
             timelineLoadingEl.classList.remove("hidden");
@@ -1084,6 +1249,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 p_end_date: null
             });
 
+            if (requestId !== latestTimelineRequestId) return;
             if (error) throw error;
             let rawData = data;
             if (typeof rawData === "string") {
@@ -1092,6 +1258,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const timelineData = Array.isArray(rawData) ? rawData : [];
             renderTimelineChart(timelineData);
         } catch (err) {
+            if (requestId !== latestTimelineRequestId) return;
             console.error("Error fetching historical traffic timeline:", err);
             if (timelineLoadingEl) {
                 timelineLoadingEl.textContent = `Failed to load timeline: ${err.message || 'RPC error'}`;
@@ -1368,12 +1535,86 @@ document.addEventListener('DOMContentLoaded', () => {
 
     graphsCollapseBtn?.addEventListener("click", toggleGraphsDrawer);
     graphsCollapseBtn?.addEventListener("keydown", (e) => {
+        if (e.target !== graphsCollapseBtn) return;
         if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             toggleGraphsDrawer();
         }
     });
     toggleGraphsHeaderBtn?.addEventListener("click", toggleGraphsDrawer);
+
+    // --- GRAPHS EXPLANATION MODAL ---
+    const graphsInfoBtns = document.querySelectorAll("[data-graph-info]");
+    const graphsInfoModal = document.getElementById("graphs-info-modal");
+    const graphsInfoCloseBtn = document.getElementById("graphs-info-close-btn");
+    const graphsInfoTabs = document.querySelectorAll("[data-graph-tab]");
+    const graphsInfoPanels = document.querySelectorAll("[data-graph-panel]");
+    let lastOpenedInfoBtn = null;
+
+    function setActiveGraphInfoTab(graphKey) {
+        graphsInfoTabs.forEach(tab => {
+            const isMatch = tab.getAttribute("data-graph-tab") === graphKey;
+            tab.classList.toggle("active", isMatch);
+            tab.setAttribute("aria-selected", String(isMatch));
+        });
+        graphsInfoPanels.forEach(panel => {
+            const isMatch = panel.getAttribute("data-graph-panel") === graphKey;
+            panel.hidden = !isMatch;
+        });
+    }
+
+    function setGraphsInfoModalOpen(isOpen, graphKey = null, triggerBtn = null) {
+        if (!graphsInfoModal) return;
+        if (isOpen && graphKey) {
+            setActiveGraphInfoTab(graphKey);
+        }
+        graphsInfoModal.hidden = !isOpen;
+        graphsInfoBtns.forEach(btn => {
+            const isActiveTrigger = isOpen && (btn === triggerBtn || btn.getAttribute("data-graph-info") === graphKey);
+            btn.setAttribute("aria-expanded", String(isActiveTrigger));
+        });
+        if (isOpen) {
+            if (triggerBtn) lastOpenedInfoBtn = triggerBtn;
+            graphsInfoCloseBtn?.focus();
+        } else {
+            lastOpenedInfoBtn?.focus();
+            lastOpenedInfoBtn = null;
+        }
+    }
+
+    graphsInfoBtns.forEach(btn => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const graphKey = btn.getAttribute("data-graph-info") || "aggregate";
+            setGraphsInfoModalOpen(true, graphKey, btn);
+        });
+    });
+
+    graphsInfoTabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            const graphKey = tab.getAttribute("data-graph-tab");
+            if (graphKey) setActiveGraphInfoTab(graphKey);
+        });
+    });
+
+    graphsInfoCloseBtn?.addEventListener("click", () => {
+        setGraphsInfoModalOpen(false);
+    });
+
+    graphsInfoModal?.addEventListener("click", (e) => {
+        if (e.target === graphsInfoModal) {
+            setGraphsInfoModalOpen(false);
+        }
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (graphsInfoModal && !graphsInfoModal.hidden) {
+            setGraphsInfoModalOpen(false);
+        } else if (selectedRoadId !== 0) {
+            deselectRoadFocus();
+        }
+    });
 
     syncHeaderButtons();
 

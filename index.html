@@ -41,9 +41,10 @@
             <div class="sidebar-clip">
                 <div class="sidebar-inner">
                     <div class="terminal-header">
-                        <!-- Search Box -->
+                        <!-- Search Box + Deselect to All Roads -->
                         <div class="controls-row">
                             <input type="text" id="node-search" placeholder="Search node by name or ID..." autocomplete="off">
+                            <button type="button" class="sidebar-deselect-btn" id="sidebar-deselect-btn" title="Return all graphs to All Roads view" aria-label="Deselect road and return to All Roads view" disabled>All Roads</button>
                         </div>
                     </div>
 
@@ -127,7 +128,14 @@
                             <span class="legend-item"><span class="legend-swatch swatch-congestion"></span>Congestion (%)</span>
                         </div>
                     </div>
-                    <span class="graphs-drawer-chevron">&#9660;</span>
+                    <div class="graphs-drawer-bar-right">
+                        <div class="road-focus-pill" id="road-focus-pill" title="Currently displayed scope for Aggregate and Historical graphs">
+                            <span class="road-focus-dot" aria-hidden="true"></span>
+                            <span class="road-focus-text" id="road-focus-text">All Roads (Corridor Avg)</span>
+                            <button type="button" class="road-focus-clear-btn" id="road-focus-clear-btn" title="Deselect road and return to All Roads (Corridor Average)" aria-label="Deselect road and return to All Roads view" hidden>Deselect &times;</button>
+                        </div>
+                        <span class="graphs-drawer-chevron">&#9660;</span>
+                    </div>
                 </div>
 
                 <div class="graphs-drawer-body">
@@ -136,13 +144,22 @@
                         <!-- Top: Aggregate Graph (Blue) -->
                         <div class="graph-panel graph-panel-aggregate">
                             <div class="graph-panel-sidebar">
-                                <span class="graph-panel-label">Aggregate</span>
+                                <div class="graph-panel-title-wrap">
+                                    <button type="button" class="graphs-info-btn graph-panel-info-btn" data-graph-info="aggregate" title="Explain Aggregate Graph" aria-label="Explain Aggregate Graph" aria-haspopup="dialog" aria-controls="graphs-info-modal" aria-expanded="false">
+                                        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <circle cx="8" cy="8" r="6.75" stroke="currentColor" stroke-width="1.4"/>
+                                            <path d="M8 7.2V11.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                            <circle cx="8" cy="4.8" r="0.9" fill="currentColor"/>
+                                        </svg>
+                                    </button>
+                                    <span class="graph-panel-label">Aggregate</span>
+                                </div>
                                 <div class="graph-controls-vertical">
                                     <div class="vertical-select-wrap" title="Aggregate Resolution">
                                         <select id="aggregate-granularity-select" class="road-selector compact-select" aria-label="Aggregate Resolution">
-                                            <option value="quarter_hour">15-Min</option>
+                                            <option value="quarter_hour" selected>15-Min</option>
                                             <option value="hour">Hourly</option>
-                                            <option value="day" selected>Day of Week</option>
+                                            <option value="day">Day of Week</option>
                                             <option value="date">Day of Month</option>
                                             <option value="month">Monthly</option>
                                         </select>
@@ -158,13 +175,22 @@
                         <!-- Bottom: Historical Graph (Purple) -->
                         <div class="graph-panel graph-panel-historical">
                             <div class="graph-panel-sidebar">
-                                <span class="graph-panel-label">Historical</span>
+                                <div class="graph-panel-title-wrap">
+                                    <button type="button" class="graphs-info-btn graph-panel-info-btn" data-graph-info="historical" title="Explain Historical Graph" aria-label="Explain Historical Graph" aria-haspopup="dialog" aria-controls="graphs-info-modal" aria-expanded="false">
+                                        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <circle cx="8" cy="8" r="6.75" stroke="currentColor" stroke-width="1.4"/>
+                                            <path d="M8 7.2V11.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                            <circle cx="8" cy="4.8" r="0.9" fill="currentColor"/>
+                                        </svg>
+                                    </button>
+                                    <span class="graph-panel-label">Historical</span>
+                                </div>
                                 <div class="graph-controls-vertical">
                                     <div class="vertical-select-wrap" title="Historical Resolution">
                                         <select id="timeline-resolution-select" class="road-selector compact-select" aria-label="Historical Resolution">
-                                            <option value="15min">15-Min</option>
+                                            <option value="15min" selected>15-Min</option>
                                             <option value="hourly">Hourly</option>
-                                            <option value="daily" selected>Daily</option>
+                                            <option value="daily">Daily</option>
                                             <option value="weekly">Weekly</option>
                                             <option value="monthly">Monthly</option>
                                         </select>
@@ -172,8 +198,8 @@
                                     <div class="vertical-select-wrap vertical-select-sm" title="Historical Zoom Preset">
                                         <select id="timeline-range-select" class="road-selector compact-select" aria-label="Historical Zoom Preset">
                                             <option value="1d">1D</option>
-                                            <option value="7d">7D</option>
-                                            <option value="30d" selected>30D</option>
+                                            <option value="7d" selected>7D</option>
+                                            <option value="30d">30D</option>
                                             <option value="90d">90D</option>
                                             <option value="1y">1Y</option>
                                             <option value="all">All</option>
@@ -192,7 +218,16 @@
                     <div class="graphs-right-col">
                         <div class="graph-panel graph-panel-contributors">
                             <div class="graph-panel-sidebar graph-panel-sidebar-slim">
-                                <span class="graph-panel-label">Congestion Ranking</span>
+                                <div class="graph-panel-title-wrap">
+                                    <button type="button" class="graphs-info-btn graph-panel-info-btn" data-graph-info="ranking" title="Explain Congestion Ranking Graph" aria-label="Explain Congestion Ranking Graph" aria-haspopup="dialog" aria-controls="graphs-info-modal" aria-expanded="false">
+                                        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <circle cx="8" cy="8" r="6.75" stroke="currentColor" stroke-width="1.4"/>
+                                            <path d="M8 7.2V11.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                            <circle cx="8" cy="4.8" r="0.9" fill="currentColor"/>
+                                        </svg>
+                                    </button>
+                                    <span class="graph-panel-label">Congestion Ranking</span>
+                                </div>
                             </div>
                             <div class="graph-plot-area">
                                 <div id="contributors-plotly-chart" class="plotly-chart-wrapper"></div>
@@ -203,6 +238,143 @@
                 </div>
             </section>
         </main>
+    </div>
+
+    <!-- Graphs Explanation Modal -->
+    <div class="graphs-info-modal-backdrop" id="graphs-info-modal" role="dialog" aria-modal="true" aria-labelledby="graphs-info-modal-title" hidden>
+        <div class="graphs-info-modal">
+            <div class="graphs-info-modal-header">
+                <div>
+                    <h2 id="graphs-info-modal-title">How to Read These Traffic Graphs</h2>
+                    <p class="graphs-info-modal-subtitle">A quick guide to what each chart shows and how to use it to plan your trip</p>
+                </div>
+                <button type="button" class="graphs-info-close-btn" id="graphs-info-close-btn" aria-label="Close graph explanation" title="Close (Esc)">&times;</button>
+            </div>
+
+            <div class="graphs-info-tabs" role="tablist" aria-label="Graph Explanations">
+                <button type="button" class="graphs-info-tab active" role="tab" aria-selected="true" data-graph-tab="aggregate">1. Aggregate</button>
+                <button type="button" class="graphs-info-tab" role="tab" aria-selected="false" data-graph-tab="historical">2. Historical</button>
+                <button type="button" class="graphs-info-tab" role="tab" aria-selected="false" data-graph-tab="ranking">3. Congestion Ranking</button>
+            </div>
+
+            <!-- Tab 1: Aggregate -->
+            <div class="graphs-info-panel" data-graph-panel="aggregate">
+                <div class="graphs-info-overview">
+                    <div class="graphs-info-card-head">
+                        <span class="graphs-info-badge badge-aggregate">1</span>
+                        <h3>Aggregate — Typical Traffic Patterns</h3>
+                    </div>
+                    <p>Shows what traffic <strong>usually looks like</strong> by combining all past records into a typical day, week, or month. Unlike <strong>Historical</strong> (which shows specific calendar dates), this chart helps you answer: <em>&ldquo;What is traffic normally like at this time?&rdquo;</em></p>
+                    <div class="graphs-info-axes-strip">
+                        <span><strong>Left Axis (km/h):</strong> <span class="text-cyan">Current Speed</span> vs. <span class="text-muted">Normal Clear-Road Speed</span></span>
+                        <span><strong>Right Axis (%):</strong> <span class="text-amber">Congestion Level</span> (0% = clear, higher = slower)</span>
+                    </div>
+                </div>
+
+                <h4 class="graphs-info-section-title">What Each Time View Shows</h4>
+                <div class="graphs-info-res-list">
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">15-Min</span>
+                            <span class="res-meta">Every 15 minutes &bull; 00:00 to 23:45</span>
+                        </div>
+                        <p>Shows a typical 24-hour day in 15-minute detail. Best for seeing the exact time morning or evening rush hour begins to build up, peaks, and clears out—so you can time your departure around the worst delays.</p>
+                    </div>
+
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">Hourly</span>
+                            <span class="res-meta">Hour by hour &bull; 00:00 to 23:00</span>
+                        </div>
+                        <p>Shows the broader hour-by-hour rhythm of a typical day. Smooths out brief fluctuations so you can easily compare one hour to another (for example, 08:00 vs. 10:00).</p>
+                    </div>
+
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">Day of Week</span>
+                            <span class="res-meta">Mon to Sun</span>
+                        </div>
+                        <p>Compares a typical Monday, Tuesday, Wednesday, and so on through Sunday. Helpful for spotting which weekdays have the heaviest traffic and how much faster weekend trips tend to be.</p>
+                    </div>
+
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">Day of Month</span>
+                            <span class="res-meta">Day 1 to 31</span>
+                        </div>
+                        <p>Compares traffic across calendar dates of the month (all 1st-of-month days, 2nd-of-month days, etc.). Useful for seeing whether roads get busier around payday, start of the month, or month-end.</p>
+                    </div>
+
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">Monthly</span>
+                            <span class="res-meta">Jan to Dec</span>
+                        </div>
+                        <p>Compares traffic from month to month across the year to show broader seasonal patterns, like quieter holiday months or busier travel seasons. Months without recorded history yet appear blank.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: Historical -->
+            <div class="graphs-info-panel" data-graph-panel="historical" hidden>
+                <div class="graphs-info-overview">
+                    <div class="graphs-info-card-head">
+                        <span class="graphs-info-badge badge-historical">2</span>
+                        <h3>Historical — Traffic Over Real Dates</h3>
+                    </div>
+                    <p>Shows how traffic <strong>actually unfolded day by day</strong> in chronological order. Use this chart to check what happened on a specific date, see recent heavy-traffic days, or track whether congestion is improving or worsening over time.</p>
+                    <div class="graphs-info-axes-strip">
+                        <span><strong>Left Axis (km/h):</strong> <span class="text-cyan">Current Speed</span> vs. <span class="text-muted">Normal Clear-Road Speed</span></span>
+                        <span><strong>Right Axis (%):</strong> <span class="text-amber">Congestion Level</span> (%)</span>
+                    </div>
+                </div>
+
+                <div class="graphs-info-res-list">
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">Detail Level</span>
+                            <span class="res-meta">15-Min &bull; Hourly &bull; Daily &bull; Weekly &bull; Monthly</span>
+                        </div>
+                        <p>Choose how closely you want to look at the timeline—use <strong>15-Min</strong> or <strong>Hourly</strong> to inspect ups and downs within individual days, or switch to <strong>Daily</strong>, <strong>Weekly</strong>, or <strong>Monthly</strong> to see bigger trends.</p>
+                    </div>
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">Time Window &amp; Navigation</span>
+                            <span class="res-meta">1D &bull; 7D &bull; 30D &bull; 90D &bull; 1Y &bull; All</span>
+                        </div>
+                        <p>Pick a preset like <strong>7D</strong> (last 7 days) or <strong>30D</strong> to jump to a recent window, or simply <strong>drag left and right</strong> on the chart (and scroll to zoom) to explore earlier dates.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Congestion Ranking -->
+            <div class="graphs-info-panel" data-graph-panel="ranking" hidden>
+                <div class="graphs-info-overview">
+                    <div class="graphs-info-card-head">
+                        <span class="graphs-info-badge badge-ranking">3</span>
+                        <h3>Congestion Ranking — Busiest Roads</h3>
+                    </div>
+                    <p>Ranks every road along the Tangerang&ndash;Tomang corridor from <strong>most congested at the top</strong> to <strong>smoothest at the bottom</strong>, making it easy to spot regular bottlenecks at a glance.</p>
+                </div>
+
+                <div class="graphs-info-res-list">
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">Color Guide</span>
+                            <span class="res-meta">Typical Traffic Severity</span>
+                        </div>
+                        <p><span class="text-green">&lt;6% Smooth</span> &bull; <span class="text-yellow">6–12% Moderate</span> &bull; <span class="text-amber">12–20% Heavy</span> &bull; <span class="text-red">&ge;20% Severe</span>. Longer, warmer-colored bars mark the spots that experience the heaviest slowdowns overall.</p>
+                    </div>
+                    <div class="graphs-info-res-item">
+                        <div class="graphs-info-res-head">
+                            <span class="res-pill">More Road Details</span>
+                            <span class="res-meta">Hover Over Any Bar</span>
+                        </div>
+                        <p>Point at any bar to view the full road name, its congestion rank, typical slowdown percentage, and average driving speed.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
