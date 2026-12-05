@@ -26,9 +26,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- THEME MANAGEMENT (DEFAULT: LIGHT, OPTIONAL: DARK) ---
     let themeRevision = 1;
+    let chartDataRevision = 0;
     let lastTimelineData = null;
 
-    const portraitMediaQuery = window.matchMedia('(orientation: portrait)');
+    const portraitMediaQuery = window.matchMedia('(max-aspect-ratio: 1/1)');
     const isPortraitMode = () => portraitMediaQuery.matches;
     const isTouchDevice = () => window.matchMedia('(hover: none)').matches || navigator.maxTouchPoints > 0;
 
@@ -839,8 +840,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 zeroline: false,
                 linecolor: p.lineColor
             },
-            margin: portrait ? { l: 38, r: 38, t: 8, b: 22 } : { l: 44, r: 44, t: 8, b: 24 },
-            showlegend: false,
+            margin: portrait ? { l: 38, r: 38, t: 26, b: 22 } : { l: 44, r: 44, t: 8, b: 24 },
+            showlegend: portrait,
+            legend: portrait ? {
+                orientation: 'h',
+                x: 0.5,
+                xanchor: 'center',
+                y: 1.02,
+                yanchor: 'bottom',
+                bgcolor: 'rgba(0,0,0,0)',
+                font: { size: 8, color: p.textSecondary, family: 'Inter, sans-serif' },
+                itemwidth: 20
+            } : undefined,
             hovermode: 'x unified',
             hoverlabel: {
                 bgcolor: p.hoverBg,
@@ -926,10 +937,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const congestionSeries = extractSeries(targetData, activeGranularity, 'congestion');
 
         const p = getThemePalette();
+        const portrait = isPortraitMode();
 
         // Trace 1: Current Speed (Left Y-Axis, Primary Accent)
         traces.push({
-            name: isAllRoads ? 'Current Speed (Corridor Avg)' : `Current Speed (#${targetData.road_id})`,
+            name: portrait ? 'Current Speed' : (isAllRoads ? 'Current Speed (Corridor Avg)' : `Current Speed (#${targetData.road_id})`),
             x: currentSeries.labels,
             y: currentSeries.values,
             type: 'scatter',
@@ -942,7 +954,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Trace 2: Free Flow Speed Baseline (Left Y-Axis, Dashed Muted Slate)
         traces.push({
-            name: isAllRoads ? 'Free Flow (Corridor Avg)' : 'Free Flow Speed',
+            name: portrait ? 'Free Flow' : (isAllRoads ? 'Free Flow (Corridor Avg)' : 'Free Flow Speed'),
             x: freeFlowSeries.labels,
             y: freeFlowSeries.values,
             type: 'scatter',
@@ -954,7 +966,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Trace 3: Congestion Percentage (Right Y-Axis, Amber)
         traces.push({
-            name: isAllRoads ? 'Congestion (Corridor Avg)' : `Congestion (#${targetData.road_id})`,
+            name: portrait ? 'Congestion (%)' : (isAllRoads ? 'Congestion (Corridor Avg)' : `Congestion (#${targetData.road_id})`),
             x: congestionSeries.labels,
             y: congestionSeries.values,
             type: 'scatter',
@@ -976,7 +988,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const yMax = Math.max(10, Math.ceil(maxVal * 1.08));
 
         const layout = basePlotlyDualAxisLayout(xAxisLabel(activeGranularity));
-        layout.datarevision = themeRevision;
+        layout.datarevision = ++chartDataRevision;
         layout.yaxis.range = [0, yMax];
         layout.yaxis2.range = [0, yMax];
         Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
@@ -1121,7 +1133,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const portrait = isPortraitMode();
         const layout = {
-            datarevision: themeRevision,
+            datarevision: ++chartDataRevision,
             height: chartHeight,
             paper_bgcolor: p.paperBg,
             plot_bgcolor: p.plotBg,
@@ -1394,11 +1406,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const p = getThemePalette();
+        const portrait = isPortraitMode();
         const traceType = xVals.length > 2500 ? "scattergl" : "scatter";
 
         // Trace 1: Current Speed (Left Y-Axis, Primary Accent)
         const speedTrace = {
-            name: "Current Speed (km/h)",
+            name: portrait ? "Current Speed" : "Current Speed (km/h)",
             x: xVals,
             y: speedVals,
             type: traceType,
@@ -1410,7 +1423,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Trace 2: Free Flow Baseline (Left Y-Axis, Dashed Muted Slate)
         const freeFlowTrace = {
-            name: "Free Flow Speed (km/h)",
+            name: portrait ? "Free Flow" : "Free Flow Speed (km/h)",
             x: xVals,
             y: freeFlowVals,
             type: traceType,
@@ -1447,13 +1460,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const maxTimelineVal = allTimelineVals.length > 0 ? Math.max(...allTimelineVals) : 100;
         const timelineYMax = Math.max(10, Math.ceil(maxTimelineVal * 1.08));
 
-        const portrait = isPortraitMode();
         const tBaseFont = portrait ? 8.5 : 10;
         const tTickFont = portrait ? 7.5 : 9;
         const tHoverFont = portrait ? 9.5 : 11;
 
         const layout = {
-            datarevision: themeRevision,
+            datarevision: ++chartDataRevision,
             paper_bgcolor: p.paperBg,
             plot_bgcolor: p.plotBg,
             hovermode: "x unified",
@@ -1463,7 +1475,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 bordercolor: p.hoverBorder,
                 font: { color: p.textPrimary, family: "Inter, sans-serif", size: tHoverFont }
             },
-            showlegend: false,
+            showlegend: portrait,
+            legend: portrait ? {
+                orientation: "h",
+                x: 0.5,
+                xanchor: "center",
+                y: 1.02,
+                yanchor: "bottom",
+                bgcolor: "rgba(0,0,0,0)",
+                font: { size: 8, color: p.textSecondary, family: "Inter, sans-serif" },
+                itemwidth: 20
+            } : undefined,
             xaxis: {
                 tickfont: { color: p.textSecondary, size: tTickFont, family: "Inter, sans-serif" },
                 gridcolor: p.gridColor,
@@ -1493,7 +1515,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 linecolor: p.lineColor,
                 fixedrange: true
             },
-            margin: { l: 44, r: 44, t: 8, b: 24 }
+            margin: portrait ? { l: 38, r: 38, t: 26, b: 22 } : { l: 44, r: 44, t: 8, b: 24 }
         };
 
         const config = {
