@@ -6,6 +6,16 @@
     <title>Tangerang-Tomang Commute Telemetry</title>
     <link rel="icon" type="image/x-icon" href="assets/profile_picture.jpg">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('traffic-theme');
+                document.documentElement.dataset.theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
+            } catch (e) {
+                document.documentElement.dataset.theme = 'light';
+            }
+        })();
+    </script>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
 </head>
@@ -18,8 +28,8 @@
                 <span id="last-update-tag">Syncing Ledger...</span>
             </div>
             <div class="nav-title">
-                <span class="rgb-word desktop-title">Tangerang - Tomang Corridor Traffic Analysis</span>
-                <span class="rgb-word mobile-title">Live Commute</span>
+                <span class="nav-title-text desktop-title">Tangerang &ndash; Tomang Corridor Traffic Analysis</span>
+                <span class="nav-title-text mobile-title">Live Commute</span>
             </div>
             <div class="hotkeys-placeholder">
                 <button class="hotkey-btn" id="toggle-sidebar-header-btn" title="Toggle Node Telemetry Stream" aria-label="Toggle Node Telemetry Stream">
@@ -27,6 +37,16 @@
                 </button>
                 <button class="hotkey-btn" id="toggle-graphs-header-btn" title="Toggle Analytics Graphs" aria-label="Toggle Analytics Graphs">
                     <span>Graphs</span>
+                </button>
+                <button class="hotkey-btn theme-toggle-btn" id="theme-toggle-btn" type="button" title="Switch color theme" aria-label="Switch color theme">
+                    <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <span id="theme-toggle-label">Dark</span>
                 </button>
                 <button class="hotkey-circle" onclick="location.reload()" title="Refresh Data" aria-label="Refresh Data">
                     <img src="assets/refresh_icon.png" alt="Refresh" width="12" height="12">
@@ -67,57 +87,59 @@
                 <div id="traffic-map"></div>
 
                 <!-- 5 Semi-Transparent Floating KPI Cards (Red Tabs) -->
-                <div class="kpi-overlay-bar">
-                    <!-- Card 1: Macet, Padat, Lancar -->
-                    <div class="kpi-card kpi-card-nodes">
-                        <div class="kpi-mini-grid">
-                            <div class="kpi-mini-item">
-                                <span class="kpi-mini-val status-macet" id="stat-macet">-</span>
-                                <span class="kpi-mini-label">Macet</span>
-                            </div>
-                            <div class="kpi-mini-item">
-                                <span class="kpi-mini-val status-padat" id="stat-padat">-</span>
-                                <span class="kpi-mini-label">Padat</span>
-                            </div>
-                            <div class="kpi-mini-item">
-                                <span class="kpi-mini-val status-lancar" id="stat-lancar">-</span>
-                                <span class="kpi-mini-label">Lancar</span>
+                <div class="kpi-overlay-bar" id="kpi-overlay-bar">
+                    <div class="kpi-track" id="kpi-track">
+                        <!-- Card 1: Macet, Padat, Lancar -->
+                        <div class="kpi-card kpi-card-nodes">
+                            <div class="kpi-mini-grid">
+                                <div class="kpi-mini-item">
+                                    <span class="kpi-mini-val status-macet" id="stat-macet">-</span>
+                                    <span class="kpi-mini-label">Macet</span>
+                                </div>
+                                <div class="kpi-mini-item">
+                                    <span class="kpi-mini-val status-padat" id="stat-padat">-</span>
+                                    <span class="kpi-mini-label">Padat</span>
+                                </div>
+                                <div class="kpi-mini-item">
+                                    <span class="kpi-mini-val status-lancar" id="stat-lancar">-</span>
+                                    <span class="kpi-mini-label">Lancar</span>
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- Card 2: Monitored Segments -->
-                    <div class="kpi-card">
-                        <span class="kpi-label">Monitored Segments</span>
-                        <span class="kpi-val" id="kpi-segments">—</span>
-                        <span class="kpi-sub">Tangerang — Tomang Corridor</span>
-                    </div>
+                        <!-- Card 2: Monitored Segments -->
+                        <div class="kpi-card">
+                            <span class="kpi-label">Monitored Segments</span>
+                            <span class="kpi-val" id="kpi-segments">—</span>
+                            <span class="kpi-sub">Tangerang — Tomang Corridor</span>
+                        </div>
 
-                    <!-- Card 3: Corridor Speed & Congestions Average -->
-                    <div class="kpi-card">
-                        <span class="kpi-label">Corridor Avg Speed &amp; Congestion</span>
-                        <span class="kpi-val" id="kpi-corridor-avg">—</span>
-                        <span class="kpi-sub" id="kpi-corridor-sub">Live avg: <span id="stat-speed">-</span></span>
-                    </div>
+                        <!-- Card 3: Corridor Speed & Congestions Average -->
+                        <div class="kpi-card">
+                            <span class="kpi-label">Corridor Avg Speed &amp; Congestion</span>
+                            <span class="kpi-val" id="kpi-corridor-avg">—</span>
+                            <span class="kpi-sub" id="kpi-corridor-sub">Live avg: <span id="stat-speed">-</span></span>
+                        </div>
 
-                    <!-- Card 4: Total Logged Records -->
-                    <div class="kpi-card">
-                        <span class="kpi-label">Total Logged Records</span>
-                        <span class="kpi-val" id="kpi-total-records">—</span>
-                        <span class="kpi-sub">Continuous telemetry rows</span>
-                    </div>
+                        <!-- Card 4: Total Logged Records -->
+                        <div class="kpi-card">
+                            <span class="kpi-label">Total Logged Records</span>
+                            <span class="kpi-val" id="kpi-total-records">—</span>
+                            <span class="kpi-sub">Continuous telemetry rows</span>
+                        </div>
 
-                    <!-- Card 5: Observation Period -->
-                    <div class="kpi-card">
-                        <span class="kpi-label">Observation Period</span>
-                        <span class="kpi-val kpi-val-sm" id="kpi-obs-period">—</span>
-                        <span class="kpi-sub" id="kpi-obs-span">Continuous Logging</span>
+                        <!-- Card 5: Observation Period -->
+                        <div class="kpi-card">
+                            <span class="kpi-label">Observation Period</span>
+                            <span class="kpi-val kpi-val-sm" id="kpi-obs-period">—</span>
+                            <span class="kpi-sub" id="kpi-obs-span">Continuous Logging</span>
+                        </div>
                     </div>
                 </div>
             </section>
 
             <!-- Collapsible Bottom Graphs Drawer (Blue + Purple + Orange as ONE collapsible unit) -->
-            <section class="graphs-drawer" id="graphs-drawer">
+            <section class="graphs-drawer" id="graphs-drawer" data-portrait-graph="aggregate">
                 <div class="graphs-drawer-bar" id="graphs-collapse-btn" role="button" tabindex="0" aria-expanded="true" title="Collapse/Expand Analytics Graphs">
                     <div class="graphs-drawer-bar-left">
                         <span class="graphs-drawer-title">Analytics &amp; Historical Telemetry</span>
@@ -136,6 +158,12 @@
                         </div>
                         <span class="graphs-drawer-chevron">&#9660;</span>
                     </div>
+                </div>
+
+                <div class="graphs-portrait-tabs" id="graphs-portrait-tabs" role="tablist" aria-label="Graph View">
+                    <button type="button" class="graphs-portrait-tab active" role="tab" aria-selected="true" data-portrait-graph="aggregate">Aggregate</button>
+                    <button type="button" class="graphs-portrait-tab" role="tab" aria-selected="false" data-portrait-graph="historical">Historical</button>
+                    <button type="button" class="graphs-portrait-tab" role="tab" aria-selected="false" data-portrait-graph="ranking">Ranking</button>
                 </div>
 
                 <div class="graphs-drawer-body">

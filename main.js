@@ -24,14 +24,77 @@ document.addEventListener('DOMContentLoaded', () => {
         return { key: 'unknown', name: 'Unknown', color: '#64748b' };
     }
 
-    // --- LEAFLET MAP INITIALIZATION (ESRI World Dark Gray Canvas) ---
+    // --- THEME MANAGEMENT (DEFAULT: LIGHT, OPTIONAL: DARK) ---
+    let themeRevision = 1;
+    let lastTimelineData = null;
+
+    const portraitMediaQuery = window.matchMedia('(orientation: portrait)');
+    const isPortraitMode = () => portraitMediaQuery.matches;
+    const isTouchDevice = () => window.matchMedia('(hover: none)').matches || navigator.maxTouchPoints > 0;
+
+    function getActiveTheme() {
+        return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    }
+
+    function getThemePalette() {
+        const isDark = getActiveTheme() === 'dark';
+        return {
+            isDark,
+            accent: isDark ? '#6B9BD2' : '#2563EB',
+            amber: isDark ? '#F59E0B' : '#D97706',
+            paperBg: 'rgba(0, 0, 0, 0)',
+            plotBg: 'rgba(0, 0, 0, 0)',
+            gridColor: isDark ? 'rgba(244, 244, 245, 0.07)' : 'rgba(15, 23, 42, 0.06)',
+            lineColor: isDark ? '#3C3C44' : '#CBD5E1',
+            zeroLineColor: isDark ? 'rgba(244, 244, 245, 0.12)' : 'rgba(15, 23, 42, 0.12)',
+            textPrimary: isDark ? '#F4F4F5' : '#0F172A',
+            textSecondary: isDark ? '#A1A1AA' : '#475569',
+            textMuted: isDark ? '#71717A' : '#64748B',
+            hoverBg: isDark ? '#1A1A1D' : '#FFFFFF',
+            hoverBorder: isDark ? '#3C3C44' : '#CBD5E1',
+            barLine: isDark ? 'rgba(244, 244, 245, 0.12)' : 'rgba(15, 23, 42, 0.10)',
+            markerStroke: isDark ? '#121214' : '#FFFFFF',
+            congestionFill: isDark ? 'rgba(245, 158, 11, 0.10)' : 'rgba(217, 119, 6, 0.08)',
+            status: {
+                macet: isDark ? '#F87171' : '#DC2626',
+                padat: isDark ? '#FBBF24' : '#D97706',
+                lancar: isDark ? '#34D399' : '#059669'
+            }
+        };
+    }
+
+    function getStatusStyle(status) {
+        const p = getThemePalette();
+        if (status === 'Macet Total') {
+            return {
+                hexCode: p.status.macet,
+                alphaBg: p.isDark ? 'rgba(248, 113, 113, 0.08)' : 'rgba(220, 38, 38, 0.05)'
+            };
+        }
+        if (status === 'Padat Merayap') {
+            return {
+                hexCode: p.status.padat,
+                alphaBg: p.isDark ? 'rgba(251, 191, 36, 0.08)' : 'rgba(217, 119, 6, 0.05)'
+            };
+        }
+        return {
+            hexCode: p.status.lancar,
+            alphaBg: p.isDark ? 'rgba(52, 211, 153, 0.06)' : 'rgba(5, 150, 105, 0.04)'
+        };
+    }
+
+    // --- LEAFLET MAP INITIALIZATION (Theme-Aware Esri Gray Canvas) ---
     const map = L.map('traffic-map', {
         zoomControl: false,
         attributionControl: false
     }).setView([-6.1850, 106.8000], 12);
 
-    // Single 3rd-Party Free Basemap: Esri World Dark Gray Canvas
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    const BASEMAP_URLS = {
+        light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+    };
+
+    let activeTileLayer = L.tileLayer(BASEMAP_URLS[getActiveTheme()], {
         maxZoom: 16,
         attribution: 'Tiles &copy; Esri'
     }).addTo(map);
@@ -142,16 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             const status = statusMap[log?.status] ?? 'Lancar Jaya';
 
-            let hexCode = '#00C851'; // Green
-            let alphaBg = 'rgba(0, 200, 81, 0.03)';
-            
-            if (status === 'Macet Total') {
-                hexCode = '#D93025'; // Red
-                alphaBg = 'rgba(217, 48, 37, 0.08)';
-            } else if (status === 'Padat Merayap') {
-                hexCode = '#F9AB00'; // Amber
-                alphaBg = 'rgba(249, 171, 0, 0.06)';
-            }
+            const { hexCode, alphaBg } = getStatusStyle(status);
 
             const layerInfo = getNodeLayer(node.id);
 
@@ -293,12 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
 
-                let hexCode = '#00C851'; // Green
-                if (status === 'Macet Total') {
-                    hexCode = '#D93025'; // Red
-                } else if (status === 'Padat Merayap') {
-                    hexCode = '#F9AB00'; // Amber
-                }
+                const { hexCode } = getStatusStyle(status);
 
                 if (coordNode.coordinate && Array.isArray(coordNode.coordinate) && coordNode.coordinate.length === 2) {
                     const targetPoint = coordNode.coordinate;
@@ -316,36 +365,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     const layerInfo = getNodeLayer(coordNode.id);
 
-                    // Core center anchor dot - colored directly by traffic status (Lancar = Green, Padat = Amber, Macet = Red)
+                    // Core center anchor dot - colored directly by traffic status
                     const centerDot = L.circleMarker(targetPoint, {
                         radius: 6,
                         fillColor: hexCode,
-                        color: '#FFFFFF',
+                        color: getThemePalette().markerStroke,
                         weight: 1.5,
                         fillOpacity: 1
                     });
 
-                    // Quick hover tooltip
-                    centerDot.bindTooltip(`#${coordNode.id} ${coordNode.road_name}`, {
-                        direction: 'top',
-                        offset: [0, -8],
-                        className: 'custom-node-tooltip'
-                    });
+                    // Quick hover tooltip (desktop/pointer only to avoid sticky tooltips on touch)
+                    if (!isTouchDevice()) {
+                        centerDot.bindTooltip(`#${coordNode.id} ${coordNode.road_name}`, {
+                            direction: 'top',
+                            offset: [0, -8],
+                            className: 'custom-node-tooltip'
+                        });
+                    }
 
                     const popupContent = `
-                        <div style="font-family:'Inter',sans-serif; padding:2px;">
-                            <strong style="color:${layerInfo.color}; font-size:11px; text-transform:uppercase; letter-spacing:0.05em;">Node #${coordNode.id} • ${layerInfo.name}</strong><br>
-                            <strong style="font-size:13px; display:block; margin:4px 0 6px 0; color:#FFF; line-height:1.3;">${coordNode.road_name}</strong>
-                            <div style="font-size:11px; color:#A0AEC0; border-top:1px solid rgba(255,255,255,0.1); padding-top:6px; display:flex; flex-direction:column; gap:3px;">
+                        <div class="popup-card">
+                            <span class="popup-layer" style="color:${layerInfo.color};">Node #${coordNode.id} &bull; ${layerInfo.name}</span>
+                            <strong class="popup-title">${coordNode.road_name}</strong>
+                            <div class="popup-metrics">
                                 <div>Status: <strong style="color: ${hexCode};">${status}</strong></div>
-                                <div>Speed: <strong style="color:#FFF;">${current_speed} km/h</strong></div>
-                                <div>Congestion Index: <strong style="color:#FFF;">${congestion_percentage}%</strong></div>
+                                <div>Speed: <strong class="popup-metric-val">${current_speed} km/h</strong></div>
+                                <div>Congestion Index: <strong class="popup-metric-val">${congestion_percentage}%</strong></div>
                             </div>
                         </div>
                     `;
 
-                    areaBubble.bindPopup(popupContent);
-                    centerDot.bindPopup(popupContent);
+                    const popupOpts = { maxWidth: isPortraitMode() ? 220 : 300 };
+                    areaBubble.bindPopup(popupContent, popupOpts);
+                    centerDot.bindPopup(popupContent, popupOpts);
 
                     // Mouse hover visual feedback
                     areaBubble.on('mouseover', function () { this.setStyle({ fillOpacity: 0.28, weight: 2.2 }); });
@@ -375,7 +427,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     trafficVectorGroup.addLayer(areaBubble);
                     trafficVectorGroup.addLayer(centerDot);
 
-                    markerMap.set(coordNode.id, { marker: centerDot, bubble: areaBubble, hexCode });
+                    markerMap.set(coordNode.id, { marker: centerDot, bubble: areaBubble, hexCode, status });
                 }
             });
 
@@ -499,11 +551,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const sidebarDeselectBtn = document.getElementById("sidebar-deselect-btn");
 
     function syncFocusedMarkerStyles() {
+        const p = getThemePalette();
         markerMap.forEach((entry, id) => {
+            if (entry.status) {
+                entry.hexCode = getStatusStyle(entry.status).hexCode;
+            }
             const isFocused = selectedRoadId !== 0 && id === selectedRoadId;
             if (isFocused) {
                 entry.bubble.setStyle({
-                    color: '#38bdf8',
+                    color: p.accent,
                     fillColor: entry.hexCode,
                     fillOpacity: 0.24,
                     weight: 2.2,
@@ -511,7 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 entry.marker.setStyle({
                     radius: 8,
-                    color: '#38bdf8',
+                    color: p.accent,
                     weight: 2.5,
                     fillColor: entry.hexCode,
                     fillOpacity: 1
@@ -528,7 +584,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 entry.marker.setStyle({
                     radius: 6,
-                    color: '#FFFFFF',
+                    color: p.markerStroke,
                     weight: 1.5,
                     fillColor: entry.hexCode,
                     fillOpacity: 1
@@ -748,43 +804,48 @@ document.addEventListener('DOMContentLoaded', () => {
         return { labels, values };
     }
 
-    // --- Plotly dark theme layout with Dual Axis (Speed on Left, Congestion on Right) ---
+    // --- Plotly theme-aware layout with Dual Axis (Speed on Left, Congestion on Right) ---
     function basePlotlyDualAxisLayout(xTitle) {
+        const p = getThemePalette();
+        const portrait = isPortraitMode();
+        const baseFont = portrait ? 8.5 : 10;
+        const tickFont = portrait ? 7.5 : 9;
+        const hoverFont = portrait ? 9.5 : 11;
         return {
-            paper_bgcolor: '#000000',
-            plot_bgcolor: '#000000',
-            font: { family: 'Inter, sans-serif', size: 10, color: '#8f93a1' },
+            paper_bgcolor: p.paperBg,
+            plot_bgcolor: p.plotBg,
+            font: { family: 'Inter, sans-serif', size: baseFont, color: p.textSecondary },
             xaxis: {
-                gridcolor: 'rgba(255, 255, 255, 0.05)',
-                linecolor: '#222222',
-                tickfont: { size: 9, color: '#94a3b8' },
+                gridcolor: p.gridColor,
+                linecolor: p.lineColor,
+                tickfont: { size: tickFont, color: p.textSecondary },
                 tickangle: -20
             },
             yaxis: {
-                title: { text: 'Speed (km/h)', font: { size: 10, color: '#38bdf8', family: 'Inter, sans-serif' } },
-                gridcolor: 'rgba(255, 255, 255, 0.06)',
-                linecolor: '#222222',
-                tickfont: { size: 9, color: '#38bdf8', family: 'Inter, sans-serif' },
+                title: { text: 'Speed (km/h)', font: { size: baseFont, color: p.accent, family: 'Inter, sans-serif' } },
+                gridcolor: p.gridColor,
+                linecolor: p.lineColor,
+                tickfont: { size: tickFont, color: p.accent, family: 'Inter, sans-serif' },
                 rangemode: 'tozero',
-                zerolinecolor: 'rgba(255, 255, 255, 0.1)'
+                zerolinecolor: p.zeroLineColor
             },
             yaxis2: {
-                title: { text: 'Congestion (%)', font: { size: 10, color: '#f59e0b', family: 'Inter, sans-serif' } },
-                tickfont: { size: 9, color: '#f59e0b', family: 'Inter, sans-serif' },
+                title: { text: 'Congestion (%)', font: { size: baseFont, color: p.amber, family: 'Inter, sans-serif' } },
+                tickfont: { size: tickFont, color: p.amber, family: 'Inter, sans-serif' },
                 showgrid: false,
                 overlaying: 'y',
                 side: 'right',
                 range: [0, 100],
                 zeroline: false,
-                linecolor: '#222222'
+                linecolor: p.lineColor
             },
-            margin: { l: 44, r: 44, t: 8, b: 24 },
+            margin: portrait ? { l: 38, r: 38, t: 8, b: 22 } : { l: 44, r: 44, t: 8, b: 24 },
             showlegend: false,
             hovermode: 'x unified',
             hoverlabel: {
-                bgcolor: '#0a0d14',
-                bordercolor: '#334155',
-                font: { family: 'Inter, sans-serif', size: 11, color: '#f1f5f9' }
+                bgcolor: p.hoverBg,
+                bordercolor: p.hoverBorder,
+                font: { family: 'Inter, sans-serif', size: hoverFont, color: p.textPrimary }
             },
             autosize: true
         };
@@ -864,42 +925,44 @@ document.addEventListener('DOMContentLoaded', () => {
         const freeFlowSeries = extractSeries(targetData, activeGranularity, 'free_flow_speed');
         const congestionSeries = extractSeries(targetData, activeGranularity, 'congestion');
 
-        // Trace 1: Current Speed (Left Y-Axis, Cyan #38bdf8)
+        const p = getThemePalette();
+
+        // Trace 1: Current Speed (Left Y-Axis, Primary Accent)
         traces.push({
             name: isAllRoads ? 'Current Speed (Corridor Avg)' : `Current Speed (#${targetData.road_id})`,
             x: currentSeries.labels,
             y: currentSeries.values,
             type: 'scatter',
             mode: 'lines+markers',
-            line: { color: '#38bdf8', width: 2.8 },
-            marker: { size: 5, color: '#38bdf8' },
+            line: { color: p.accent, width: 2.8 },
+            marker: { size: 5, color: p.accent },
             yaxis: 'y',
             hovertemplate: 'Speed: %{y:.1f} km/h<extra></extra>'
         });
 
-        // Trace 2: Free Flow Speed Baseline (Left Y-Axis, Dashed Muted Slate #64748b)
+        // Trace 2: Free Flow Speed Baseline (Left Y-Axis, Dashed Muted Slate)
         traces.push({
             name: isAllRoads ? 'Free Flow (Corridor Avg)' : 'Free Flow Speed',
             x: freeFlowSeries.labels,
             y: freeFlowSeries.values,
             type: 'scatter',
             mode: 'lines',
-            line: { color: '#64748b', width: 1.8, dash: 'dot' },
+            line: { color: p.textMuted, width: 1.8, dash: 'dot' },
             yaxis: 'y',
             hovertemplate: 'Free Flow: %{y:.1f} km/h<extra></extra>'
         });
 
-        // Trace 3: Congestion Percentage (Right Y-Axis, Amber #f59e0b)
+        // Trace 3: Congestion Percentage (Right Y-Axis, Amber)
         traces.push({
             name: isAllRoads ? 'Congestion (Corridor Avg)' : `Congestion (#${targetData.road_id})`,
             x: congestionSeries.labels,
             y: congestionSeries.values,
             type: 'scatter',
             mode: 'lines+markers',
-            line: { color: '#f59e0b', width: 2.8 },
-            marker: { size: 5, color: '#f59e0b' },
+            line: { color: p.amber, width: 2.8 },
+            marker: { size: 5, color: p.amber },
             fill: 'tozeroy',
-            fillcolor: 'rgba(245, 158, 11, 0.08)',
+            fillcolor: p.congestionFill,
             yaxis: 'y2',
             hovertemplate: 'Congestion: %{y:.1f}%<extra></extra>'
         });
@@ -913,6 +976,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const yMax = Math.max(10, Math.ceil(maxVal * 1.08));
 
         const layout = basePlotlyDualAxisLayout(xAxisLabel(activeGranularity));
+        layout.datarevision = themeRevision;
         layout.yaxis.range = [0, yMax];
         layout.yaxis2.range = [0, yMax];
         Plotly.react(chartDiv, traces, layout, PLOTLY_CONFIG);
@@ -1000,12 +1064,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         contributorsChartDiv.style.height = `${chartHeight}px`;
 
+        const p = getThemePalette();
         const yCategories = roads.map((r, idx) => `${idx + 1}. ${r.name}`);
         const xValues = roads.map(r => r.congestion);
         const barColors = roads.map(r => getCongestionBarColor(r.congestion));
         const hasRoadFocus = selectedRoadId !== 0;
         const barOpacities = roads.map(r => (!hasRoadFocus || r.id === selectedRoadId ? 1 : 0.42));
-        const barLineColors = roads.map(r => (hasRoadFocus && r.id === selectedRoadId ? '#38bdf8' : 'rgba(255,255,255,0.08)'));
+        const barLineColors = roads.map(r => (hasRoadFocus && r.id === selectedRoadId ? p.accent : p.barLine));
         const barLineWidths = roads.map(r => (hasRoadFocus && r.id === selectedRoadId ? 2 : 0.6));
         const customData = roads.map((r, idx) => {
             const share = totalCongestion > 0 ? (r.congestion / totalCongestion) * 100 : 0;
@@ -1020,7 +1085,7 @@ document.addEventListener('DOMContentLoaded', () => {
             y: yCategories,
             text: xValues.map(v => `${v.toFixed(1)}%`),
             textposition: 'outside',
-            textfont: { family: 'Inter, sans-serif', size: 8.5, color: '#cbd5e1' },
+            textfont: { family: 'Inter, sans-serif', size: 8.5, color: p.textSecondary },
             cliponaxis: false,
             customdata: customData,
             marker: {
@@ -1049,16 +1114,18 @@ document.addEventListener('DOMContentLoaded', () => {
             showarrow: false,
             font: {
                 family: 'Inter, sans-serif',
-                size: 8.5,
-                color: hasRoadFocus && r.id === selectedRoadId ? '#38bdf8' : '#e2e8f0'
+                size: isPortraitMode() ? 7.5 : 8.5,
+                color: hasRoadFocus && r.id === selectedRoadId ? p.accent : p.textPrimary
             }
         }));
 
+        const portrait = isPortraitMode();
         const layout = {
+            datarevision: themeRevision,
             height: chartHeight,
-            paper_bgcolor: '#000000',
-            plot_bgcolor: '#000000',
-            font: { family: 'Inter, sans-serif', size: 9, color: '#94a3b8' },
+            paper_bgcolor: p.paperBg,
+            plot_bgcolor: p.plotBg,
+            font: { family: 'Inter, sans-serif', size: portrait ? 8 : 9, color: p.textSecondary },
             margin: { l: leftMargin, r: 34, t: 22, b: 6 },
             bargap: 0.28,
             showlegend: false,
@@ -1068,23 +1135,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 range: [0, xMax],
                 ticksuffix: '%',
                 fixedrange: true,
-                gridcolor: 'rgba(255, 255, 255, 0.06)',
-                linecolor: '#222222',
-                zerolinecolor: 'rgba(255, 255, 255, 0.12)',
-                tickfont: { size: 8.5, color: '#94a3b8' }
+                gridcolor: p.gridColor,
+                linecolor: p.lineColor,
+                zerolinecolor: p.zeroLineColor,
+                tickfont: { size: portrait ? 7.5 : 8.5, color: p.textSecondary }
             },
             yaxis: {
                 autorange: 'reversed',
                 type: 'category',
                 showticklabels: false,
                 fixedrange: true,
-                linecolor: '#222222',
+                linecolor: p.lineColor,
                 showgrid: false
             },
             hoverlabel: {
-                bgcolor: 'rgba(10,13,20,0.95)',
-                bordercolor: 'rgba(255,255,255,0.15)',
-                font: { family: 'Inter, sans-serif', size: 11, color: '#E0E0E0' }
+                bgcolor: p.hoverBg,
+                bordercolor: p.hoverBorder,
+                font: { family: 'Inter, sans-serif', size: portrait ? 9.5 : 11, color: p.textPrimary }
             },
             autosize: true
         };
@@ -1269,6 +1336,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderTimelineChart(timelineData) {
         if (!timelineChartDiv || !window.Plotly) return;
+        lastTimelineData = timelineData;
 
         if (!timelineData || timelineData.length === 0) {
             if (timelineLoadingEl) {
@@ -1325,42 +1393,43 @@ document.addEventListener('DOMContentLoaded', () => {
             isAutorange = false;
         }
 
+        const p = getThemePalette();
         const traceType = xVals.length > 2500 ? "scattergl" : "scatter";
 
-        // Trace 1: Current Speed (Left Y-Axis, Cyan #38bdf8)
+        // Trace 1: Current Speed (Left Y-Axis, Primary Accent)
         const speedTrace = {
             name: "Current Speed (km/h)",
             x: xVals,
             y: speedVals,
             type: traceType,
             mode: "lines",
-            line: { color: "#38bdf8", width: 2.2 },
+            line: { color: p.accent, width: 2.2 },
             yaxis: "y",
             hovertemplate: "Speed: %{y:.1f} km/h<extra></extra>"
         };
 
-        // Trace 2: Free Flow Baseline (Left Y-Axis, Dashed Muted Slate #64748b)
+        // Trace 2: Free Flow Baseline (Left Y-Axis, Dashed Muted Slate)
         const freeFlowTrace = {
             name: "Free Flow Speed (km/h)",
             x: xVals,
             y: freeFlowVals,
             type: traceType,
             mode: "lines",
-            line: { color: "#64748b", width: 1.5, dash: "dot" },
+            line: { color: p.textMuted, width: 1.5, dash: "dot" },
             yaxis: "y",
             hovertemplate: "Free Flow: %{y:.1f} km/h<extra></extra>"
         };
 
-        // Trace 3: Congestion Percentage (Right Y-Axis, Amber #f59e0b)
+        // Trace 3: Congestion Percentage (Right Y-Axis, Amber)
         const congestionTrace = {
             name: "Congestion (%)",
             x: xVals,
             y: congestionVals,
             type: traceType,
             mode: "lines",
-            line: { color: "#f59e0b", width: 2.2 },
+            line: { color: p.amber, width: 2.2 },
             fill: "tozeroy",
-            fillcolor: "rgba(245, 158, 11, 0.08)",
+            fillcolor: p.congestionFill,
             yaxis: "y2",
             hovertemplate: "Congestion: %{y:.1f}%<extra></extra>"
         };
@@ -1378,44 +1447,50 @@ document.addEventListener('DOMContentLoaded', () => {
         const maxTimelineVal = allTimelineVals.length > 0 ? Math.max(...allTimelineVals) : 100;
         const timelineYMax = Math.max(10, Math.ceil(maxTimelineVal * 1.08));
 
+        const portrait = isPortraitMode();
+        const tBaseFont = portrait ? 8.5 : 10;
+        const tTickFont = portrait ? 7.5 : 9;
+        const tHoverFont = portrait ? 9.5 : 11;
+
         const layout = {
-            paper_bgcolor: "#000000",
-            plot_bgcolor: "#000000",
+            datarevision: themeRevision,
+            paper_bgcolor: p.paperBg,
+            plot_bgcolor: p.plotBg,
             hovermode: "x unified",
             dragmode: "pan", // Click & drag pans left and right smoothly
             hoverlabel: {
-                bgcolor: "#0a0d14",
-                bordercolor: "#334155",
-                font: { color: "#f1f5f9", family: "Inter, sans-serif", size: 11 }
+                bgcolor: p.hoverBg,
+                bordercolor: p.hoverBorder,
+                font: { color: p.textPrimary, family: "Inter, sans-serif", size: tHoverFont }
             },
             showlegend: false,
             xaxis: {
-                tickfont: { color: "#94a3b8", size: 9, family: "Inter, sans-serif" },
-                gridcolor: "rgba(255, 255, 255, 0.05)",
-                linecolor: "#222222",
+                tickfont: { color: p.textSecondary, size: tTickFont, family: "Inter, sans-serif" },
+                gridcolor: p.gridColor,
+                linecolor: p.lineColor,
                 zeroline: false,
                 autorange: isAutorange,
                 range: initialXRange,
                 fixedrange: false // Pan & zoom enabled horizontally
             },
             yaxis: {
-                title: { text: "Speed (km/h)", font: { color: "#38bdf8", size: 10, family: "Inter, sans-serif" } },
-                tickfont: { color: "#38bdf8", size: 9, family: "Inter, sans-serif" },
-                gridcolor: "rgba(255, 255, 255, 0.06)",
-                linecolor: "#222222",
+                title: { text: "Speed (km/h)", font: { color: p.accent, size: tBaseFont, family: "Inter, sans-serif" } },
+                tickfont: { color: p.accent, size: tTickFont, family: "Inter, sans-serif" },
+                gridcolor: p.gridColor,
+                linecolor: p.lineColor,
                 range: [0, timelineYMax],
-                zerolinecolor: "rgba(255, 255, 255, 0.1)",
+                zerolinecolor: p.zeroLineColor,
                 fixedrange: true // Keeps speed axis stable while panning across time
             },
             yaxis2: {
-                title: { text: "Congestion (%)", font: { color: "#f59e0b", size: 10, family: "Inter, sans-serif" } },
-                tickfont: { color: "#f59e0b", size: 9, family: "Inter, sans-serif" },
+                title: { text: "Congestion (%)", font: { color: p.amber, size: tBaseFont, family: "Inter, sans-serif" } },
+                tickfont: { color: p.amber, size: tTickFont, family: "Inter, sans-serif" },
                 showgrid: false,
                 overlaying: "y",
                 side: "right",
                 range: [0, timelineYMax],
                 zeroline: false,
-                linecolor: "#222222",
+                linecolor: p.lineColor,
                 fixedrange: true
             },
             margin: { l: 44, r: 44, t: 8, b: 24 }
@@ -1507,7 +1582,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function toggleSidebar() {
         if (!sidebarPanel) return;
+        const willOpen = sidebarPanel.classList.contains("collapsed");
         sidebarPanel.classList.toggle("collapsed");
+        if (willOpen && isPortraitMode() && graphsDrawer && !graphsDrawer.classList.contains("collapsed")) {
+            graphsDrawer.classList.add("collapsed");
+            if (graphsCollapseBtn) {
+                graphsCollapseBtn.setAttribute("aria-expanded", "false");
+            }
+        }
         syncHeaderButtons();
         setTimeout(() => {
             map.invalidateSize();
@@ -1521,6 +1603,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (graphsCollapseBtn) {
             graphsCollapseBtn.setAttribute("aria-expanded", String(!isCollapsed));
         }
+        if (!isCollapsed && isPortraitMode() && sidebarPanel && !sidebarPanel.classList.contains("collapsed")) {
+            sidebarPanel.classList.add("collapsed");
+        }
         syncHeaderButtons();
         setTimeout(() => {
             map.invalidateSize();
@@ -1529,6 +1614,96 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }, 320);
     }
+
+    function enforcePortraitPanelExclusivity(isInitialLoad = false) {
+        if (!isPortraitMode()) return;
+        if (isInitialLoad) {
+            sidebarPanel?.classList.add("collapsed");
+            if (graphsDrawer) {
+                graphsDrawer.classList.add("collapsed");
+                graphsCollapseBtn?.setAttribute("aria-expanded", "false");
+            }
+        } else if (
+            sidebarPanel && !sidebarPanel.classList.contains("collapsed") &&
+            graphsDrawer && !graphsDrawer.classList.contains("collapsed")
+        ) {
+            graphsDrawer.classList.add("collapsed");
+            graphsCollapseBtn?.setAttribute("aria-expanded", "false");
+        }
+        syncHeaderButtons();
+    }
+
+    // --- KPI CONVEYOR CLONES (PORTRAIT MODE) ---
+    function setupKpiConveyorClones() {
+        const kpiTrack = document.getElementById("kpi-track");
+        if (!kpiTrack || kpiTrack.dataset.cloned === "true") return;
+        const originals = Array.from(kpiTrack.querySelectorAll(":scope > .kpi-card"));
+        if (originals.length === 0) return;
+
+        const pairs = originals.map(orig => {
+            const clone = orig.cloneNode(true);
+            clone.classList.add("kpi-card-clone");
+            clone.setAttribute("aria-hidden", "true");
+            clone.removeAttribute("id");
+            clone.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+            kpiTrack.appendChild(clone);
+            return { orig, clone };
+        });
+
+        kpiTrack.dataset.cloned = "true";
+
+        let syncRaf = null;
+        const syncAllClones = () => {
+            if (syncRaf) cancelAnimationFrame(syncRaf);
+            syncRaf = requestAnimationFrame(() => {
+                pairs.forEach(({ orig, clone }) => {
+                    const temp = orig.cloneNode(true);
+                    temp.removeAttribute("id");
+                    temp.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+                    clone.innerHTML = temp.innerHTML;
+                });
+            });
+        };
+
+        const observer = new MutationObserver(syncAllClones);
+        originals.forEach(orig => {
+            observer.observe(orig, { childList: true, subtree: true, characterData: true });
+        });
+    }
+
+    setupKpiConveyorClones();
+    enforcePortraitPanelExclusivity(true);
+
+    portraitMediaQuery.addEventListener("change", () => {
+        enforcePortraitPanelExclusivity(false);
+        renderChart();
+        renderContributorsChart();
+        if (lastTimelineData) {
+            renderTimelineChart(lastTimelineData);
+        }
+        setTimeout(() => {
+            map.invalidateSize();
+            resizeAllCharts();
+        }, 320);
+    });
+
+    // --- PORTRAIT GRAPH TAB SWITCHER ---
+    const portraitGraphTabs = document.querySelectorAll(".graphs-portrait-tab");
+    portraitGraphTabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+            const targetGraph = tab.getAttribute("data-portrait-graph");
+            if (!targetGraph || !graphsDrawer) return;
+            graphsDrawer.dataset.portraitGraph = targetGraph;
+            portraitGraphTabs.forEach(btn => {
+                const isActive = btn === tab;
+                btn.classList.toggle("active", isActive);
+                btn.setAttribute("aria-selected", String(isActive));
+            });
+            requestAnimationFrame(() => {
+                resizeAllCharts();
+            });
+        });
+    });
 
     sidebarCollapseBtn?.addEventListener("click", toggleSidebar);
     toggleSidebarHeaderBtn?.addEventListener("click", toggleSidebar);
@@ -1614,6 +1789,74 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (selectedRoadId !== 0) {
             deselectRoadFocus();
         }
+    });
+
+    // --- Theme Toggle (Default: Light, Optional: Dark) ---
+    const themeToggleBtn = document.getElementById("theme-toggle-btn");
+    const themeToggleLabel = document.getElementById("theme-toggle-label");
+
+    function syncThemeToggleUI() {
+        const current = getActiveTheme();
+        if (themeToggleLabel) {
+            themeToggleLabel.textContent = current === "dark" ? "Light" : "Dark";
+        }
+        if (themeToggleBtn) {
+            themeToggleBtn.setAttribute(
+                "title",
+                current === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"
+            );
+            themeToggleBtn.setAttribute(
+                "aria-label",
+                current === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme"
+            );
+        }
+    }
+
+    function applyTheme(nextTheme) {
+        document.documentElement.dataset.theme = nextTheme;
+        try {
+            localStorage.setItem("traffic-theme", nextTheme);
+        } catch (e) {
+            // Ignore storage restrictions
+        }
+        syncThemeToggleUI();
+
+        // Swap Leaflet basemap
+        if (activeTileLayer) {
+            map.removeLayer(activeTileLayer);
+        }
+        activeTileLayer = L.tileLayer(BASEMAP_URLS[nextTheme], {
+            maxZoom: 16,
+            attribution: "Tiles &copy; Esri"
+        }).addTo(map);
+
+        // Re-render node cards, map markers, and Plotly charts with updated tokens
+        themeRevision += 1;
+        if (allRecords.length > 0) {
+            filterAndRenderList();
+        }
+        syncFocusedMarkerStyles();
+
+        if (window.Plotly) {
+            [chartDiv, contributorsChartDiv, timelineChartDiv].forEach(el => {
+                if (el) Plotly.purge(el);
+            });
+        }
+
+        renderChart();
+        renderContributorsChart();
+        if (lastTimelineData) {
+            renderTimelineChart(lastTimelineData);
+        } else {
+            fetchHistoricalTimeline();
+        }
+        requestAnimationFrame(() => resizeAllCharts());
+    }
+
+    syncThemeToggleUI();
+    themeToggleBtn?.addEventListener("click", () => {
+        const nextTheme = getActiveTheme() === "dark" ? "light" : "dark";
+        applyTheme(nextTheme);
     });
 
     syncHeaderButtons();
