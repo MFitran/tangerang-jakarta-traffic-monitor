@@ -1256,6 +1256,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const timelineRoadSelect = document.getElementById("timeline-road-select");
     const timelineChartDiv = document.getElementById("timeline-plotly-chart");
     const timelineLoadingEl = document.getElementById("timeline-chart-loading");
+    const timelineProgressTrack = timelineLoadingEl?.querySelector(".timeline-progress-track");
+    const timelineProgressFill = document.getElementById("timeline-progress-fill");
+    const timelineLoadingLabel = document.getElementById("timeline-loading-label");
+
+    function setTimelineLoadingState({ progress = 0, indeterminate = false, message = "" } = {}) {
+        if (!timelineLoadingEl) return;
+        timelineLoadingEl.classList.remove("hidden");
+
+        if (message) {
+            timelineLoadingEl.classList.add("is-message");
+            if (timelineLoadingLabel) timelineLoadingLabel.textContent = message;
+            return;
+        }
+
+        timelineLoadingEl.classList.remove("is-message");
+        if (timelineLoadingLabel) timelineLoadingLabel.textContent = "";
+
+        if (timelineProgressFill) {
+            timelineProgressFill.classList.toggle("indeterminate", indeterminate);
+            if (!indeterminate) {
+                const pct = Math.max(0, Math.min(100, Math.round(progress)));
+                timelineProgressFill.style.width = `${pct}%`;
+                timelineProgressTrack?.setAttribute("aria-valuenow", String(pct));
+            } else {
+                timelineProgressFill.style.width = "";
+                timelineProgressTrack?.removeAttribute("aria-valuenow");
+            }
+        }
+    }
 
     function parseTimelineDate(val) {
         if (!val) return new Date();
@@ -1305,14 +1334,43 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    const CHUNKED_RESOLUTIONS = new Set(["15min", "hourly"]);
+    const TIMELINE_CHUNK_DAYS = 30;
+
+    function parseRpcTimelinePayload(data) {
+        let rawData = data;
+        if (typeof rawData === "string") {
+            try { rawData = JSON.parse(rawData); } catch (e) {}
+        }
+        return Array.isArray(rawData) ? rawData : [];
+    }
+
+    function buildTimelineDateChunks(startDate, endDate, chunkDays = TIMELINE_CHUNK_DAYS) {
+        if (!startDate || !endDate || isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+            return [];
+        }
+        // Align chunk boundaries to UTC+7 (Asia/Jakarta) midnight so buckets never split across chunks
+        const jakartaOffsetMs = 7 * 60 * 60 * 1000;
+        const startLocalDay = Math.floor((startDate.getTime() + jakartaOffsetMs) / 86400000) * 86400000 - jakartaOffsetMs;
+        const endMs = endDate.getTime();
+        const chunkSpanMs = chunkDays * 86400000;
+
+        const chunks = [];
+        for (let cursor = startLocalDay; cursor <= endMs; cursor += chunkSpanMs) {
+            const chunkEnd = Math.min(cursor + chunkSpanMs - 1, endMs);
+            chunks.push({
+                start: new Date(cursor).toISOString(),
+                end: new Date(chunkEnd).toISOString()
+            });
+        }
+        return chunks;
+    }
+
     async function fetchHistoricalTimeline() {
         if (!timelineChartDiv) return;
         const requestId = ++latestTimelineRequestId;
 
-        if (timelineLoadingEl) {
-            timelineLoadingEl.textContent = "Aggregating complete historical timeline telemetry...";
-            timelineLoadingEl.classList.remove("hidden");
-        }
+        setTimelineLoadingState({ indeterminate: true });
 
         try {
             const client = window.getSupabaseClient();
@@ -1320,29 +1378,57 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const roadParam = timelineRoad === "ALL" ? null : timelineRoad;
 
-            // Fetch complete dataset (p_start_date: null, p_end_date: null) so full history is pannable
-            const { data, error } = await client.rpc("get_historical_traffic_timeline", {
-                p_road_name: roadParam,
-                p_resolution: timelineResolution,
-                p_start_date: null,
-                p_end_date: null
-            });
-
-            if (requestId !== latestTimelineRequestId) return;
-            if (error) throw error;
-            let rawData = data;
-            if (typeof rawData === "string") {
-                try { rawData = JSON.parse(rawData); } catch (e) {}
+            if (!datasetMetadata.isFetched) {
+                await fetchDatasetMetadata();
+                if (requestId !== latestTimelineRequestId) return;
             }
-            const timelineData = Array.isArray(rawData) ? rawData : [];
+
+            const shouldChunk = CHUNKED_RESOLUTIONS.has(timelineResolution);
+            const chunks = shouldChunk
+                ? buildTimelineDateChunks(datasetMetadata.startDate, datasetMetadata.endDate)
+                : [];
+
+            let timelineData = [];
+
+            if (chunks.length > 1) {
+                const byBucketTime = new Map();
+                setTimelineLoadingState({ progress: 4 });
+                for (let i = 0; i < chunks.length; i++) {
+                    const { data, error } = await client.rpc("get_historical_traffic_timeline", {
+                        p_road_name: roadParam,
+                        p_resolution: timelineResolution,
+                        p_start_date: chunks[i].start,
+                        p_end_date: chunks[i].end
+                    });
+                    if (requestId !== latestTimelineRequestId) return;
+                    if (error) throw error;
+
+                    for (const row of parseRpcTimelinePayload(data)) {
+                        if (row && row.bucket_time) {
+                            byBucketTime.set(row.bucket_time, row);
+                        }
+                    }
+                    setTimelineLoadingState({ progress: ((i + 1) / chunks.length) * 100 });
+                }
+                timelineData = Array.from(byBucketTime.values());
+            } else {
+                const { data, error } = await client.rpc("get_historical_traffic_timeline", {
+                    p_road_name: roadParam,
+                    p_resolution: timelineResolution,
+                    p_start_date: null,
+                    p_end_date: null
+                });
+                if (requestId !== latestTimelineRequestId) return;
+                if (error) throw error;
+                setTimelineLoadingState({ progress: 100 });
+                timelineData = parseRpcTimelinePayload(data);
+            }
+
             renderTimelineChart(timelineData);
         } catch (err) {
             if (requestId !== latestTimelineRequestId) return;
             console.error("Error fetching historical traffic timeline:", err);
-            if (timelineLoadingEl) {
-                timelineLoadingEl.textContent = `Failed to load timeline: ${err.message || 'RPC error'}`;
-                timelineLoadingEl.classList.remove("hidden");
-            }
+            setTimelineLoadingState({ message: `Failed to load timeline: ${err.message || 'RPC error'}` });
         }
     }
 
@@ -1351,10 +1437,7 @@ document.addEventListener('DOMContentLoaded', () => {
         lastTimelineData = timelineData;
 
         if (!timelineData || timelineData.length === 0) {
-            if (timelineLoadingEl) {
-                timelineLoadingEl.textContent = "No telemetry records found for this selection.";
-                timelineLoadingEl.classList.remove("hidden");
-            }
+            setTimelineLoadingState({ message: "No telemetry records found for this selection." });
             Plotly.purge(timelineChartDiv);
             currentTimelineXVals = [];
             return;

@@ -237,7 +237,12 @@
                             </div>
                             <div class="graph-plot-area">
                                 <div id="timeline-plotly-chart" class="plotly-chart-wrapper"></div>
-                                <div id="timeline-chart-loading" class="chart-loading-state">Loading historical timeline telemetry...</div>
+                                <div id="timeline-chart-loading" class="chart-loading-state chart-loading-progress-wrap">
+                                    <div class="timeline-progress-track" role="progressbar" aria-label="Loading historical timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                        <div id="timeline-progress-fill" class="timeline-progress-fill indeterminate"></div>
+                                    </div>
+                                    <span id="timeline-loading-label" class="timeline-loading-label"></span>
+                                </div>
                             </div>
                         </div>
                     </div>

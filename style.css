@@ -1180,6 +1180,54 @@ header {
     opacity: 0;
 }
 
+.chart-loading-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: min(220px, 70%);
+    text-align: center;
+}
+
+.timeline-progress-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    overflow: hidden;
+}
+
+.timeline-progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent-primary);
+    transition: width 0.25s ease;
+}
+
+.timeline-progress-fill.indeterminate {
+    width: 38%;
+    animation: timeline-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes timeline-indeterminate {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(280%); }
+}
+
+.timeline-loading-label:empty {
+    display: none;
+}
+
+.chart-loading-progress-wrap.is-message {
+    width: auto;
+    max-width: 85%;
+}
+
+.chart-loading-progress-wrap.is-message .timeline-progress-track {
+    display: none;
+}
+
 .road-selector.compact-select {
     width: 100%;
     background: var(--bg-surface);
