@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let chartDataRevision = 0;
     let lastTimelineData = null;
 
-    const portraitMediaQuery = window.matchMedia('(max-aspect-ratio: 1/1)');
+    const portraitMediaQuery = window.matchMedia('(max-aspect-ratio: 3/2)');
     const isPortraitMode = () => portraitMediaQuery.matches;
     const isTouchDevice = () => window.matchMedia('(hover: none)').matches || navigator.maxTouchPoints > 0;
 

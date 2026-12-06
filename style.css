@@ -1641,8 +1641,8 @@ select,
     }
 }
 
-/* --- PORTRAIT MODE (INCLUDING 1:1 ASPECT RATIO) --- */
-@media (max-aspect-ratio: 1/1) {
+/* --- PORTRAIT MODE (3:2 ASPECT RATIO AND BELOW) --- */
+@media (max-aspect-ratio: 3/2) {
     html, body {
         font-size: 10.5px;
     }
